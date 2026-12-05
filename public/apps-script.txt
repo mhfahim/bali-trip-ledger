@@ -1,0 +1,66 @@
+// Trip Ledger: card email sync. Runs in YOUR Google account only.
+// It searches just the three bank senders below and sends those emails to
+// your ledger app. It never reads, changes or sends anything else.
+
+const APP_URL = '{{APP_URL}}';
+const IMPORT_KEY = '{{IMPORT_KEY}}';
+const TRIP_FROM = '{{TRIP_FROM}}'; // yyyy/mm/dd, first day of the trip
+const SENDERS = ['3Dsecure@ebl-bd.com', 'simple@ebl-bd.com', 'noreply@thecitybank.com'];
+
+function syncCardEmails() {
+  const query = 'from:(' + SENDERS.join(' OR ') + ')'
+    + ' (subject:"One Time Password" OR subject:"Transaction Alert" OR subject:"Transaction at")'
+    + ' after:' + TRIP_FROM;
+  const props = PropertiesService.getScriptProperties();
+  const sent = JSON.parse(props.getProperty('sent') || '[]');
+  const seen = new Set(sent);
+  const items = [];
+  GmailApp.search(query, 0, 100).forEach(function (thread) {
+    thread.getMessages().forEach(function (m) {
+      const from = m.getFrom().toLowerCase();
+      if (!SENDERS.some(function (s) { return from.indexOf(s.toLowerCase()) >= 0; })) return;
+      if (seen.has(m.getId())) return;
+      items.push({
+        id: m.getId(),
+        from: m.getFrom(),
+        subject: m.getSubject(),
+        date: m.getDate().toISOString(),
+        text: toText(m.getBody()).slice(0, 15000),
+      });
+    });
+  });
+  if (!items.length) return;
+  const res = UrlFetchApp.fetch(APP_URL + '/api/import', {
+    method: 'post',
+    contentType: 'application/json',
+    headers: { Authorization: 'Bearer ' + IMPORT_KEY },
+    payload: JSON.stringify({ items: items }),
+    muteHttpExceptions: true,
+  });
+  if (res.getResponseCode() !== 200) {
+    throw new Error('Import failed: ' + res.getResponseCode() + ' ' + res.getContentText());
+  }
+  items.forEach(function (i) { sent.push(i.id); });
+  props.setProperty('sent', JSON.stringify(sent.slice(-400)));
+  Logger.log(res.getContentText());
+}
+
+function toText(html) {
+  return html
+    .replace(/<(style|script|head)[\s\S]*?<\/\1>/gi, ' ')
+    .replace(/<[^>]+>/g, ' ')
+    .replace(/&nbsp;/gi, ' ')
+    .replace(/\s+/g, ' ');
+}
+
+// Run this once. It checks your mail now and then every 10 minutes.
+function startAutoSync() {
+  ScriptApp.getProjectTriggers().forEach(function (t) { ScriptApp.deleteTrigger(t); });
+  ScriptApp.newTrigger('syncCardEmails').timeBased().everyMinutes(10).create();
+  syncCardEmails();
+}
+
+// Run this to stop the sync.
+function stopAutoSync() {
+  ScriptApp.getProjectTriggers().forEach(function (t) { ScriptApp.deleteTrigger(t); });
+}
