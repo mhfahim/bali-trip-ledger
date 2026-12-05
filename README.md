@@ -5,7 +5,7 @@ Split card spends on a trip, see who owes whom in BDT or USD, and pull EBL and C
 - **Ledger**: every expense with what, when, amount, card, who shares it (everyone, only some, everyone except) and equal or exact amounts.
 - **Balances**: what each friend owes you (or you owe them), per person spend, trip total, payments received.
 - **Two currencies**: enter in IDR, USD or BDT; type the exact USD charge (EBL) or BDT charge (City) when the statement arrives. Until then the trip's exchange rates are used and the figure is marked with ≈.
-- **Card emails**: a Google Apps Script in your own Gmail sends only mails from `3Dsecure@ebl-bd.com`, `simple@ebl-bd.com` and `noreply@thecitybank.com`. They wait in **Card emails** until you add who it was for.
+- **Notifications**: after a one-time Gmail connect, every EBL and City Bank charge shows up by itself (within about 10 minutes) as a notification with the amount, merchant, card and time read from the email. Pick who shares it and press **Accept**, or **Edit** first, or **Dismiss**. The bell shows the count, the open page pops a "Review" alert, and the browser can notify you while the tab is in the background. Only mails from `3Dsecure@ebl-bd.com`, `simple@ebl-bd.com` and `noreply@thecitybank.com` are read; when EBL sends both an OTP mail and an alert for one charge, the duplicate is dismissed automatically.
 - **Logins**: one owner, plus friend logins that can view and add or edit expenses. Passwords are hashed with bcrypt (cost 12), sessions are signed httpOnly cookies, logins are rate limited.
 
 ## Deploy on Vercel
@@ -15,7 +15,7 @@ Split card spends on a trip, see who owes whom in BDT or USD, and pull EBL and C
 3. Deploy. Then open the project's **Storage** tab, add **Upstash for Redis** (free tier) and connect it to the project. This sets `KV_REST_API_URL` and `KV_REST_API_TOKEN`.
 4. Redeploy (Deployments, three dots, Redeploy) so the database variables take effect.
 5. Open the site, enter the setup code, your name, username and password.
-6. In **Trip setup**: add friends, set rates, create a login for your friend, and press **Create the Gmail script**. Follow the three steps shown.
+6. In **Trip setup**: add friends, set rates, create a login for your friend, and press **Create the Gmail script** under Connect Gmail. Follow the three steps shown. From then on charges arrive in Notifications by themselves.
 
 Optional: set `AUTH_SECRET` to a long random string. Without it a secret is generated once and kept in the database.
 
