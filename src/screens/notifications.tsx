@@ -1,0 +1,183 @@
+import { useState } from 'react';
+import { BellRinging01, CheckCircle, CheckDone01, CreditCard02, Edit03, Inbox01, Link01, XClose } from '@untitledui/icons';
+import { useApp } from '@/app-context';
+import { EmptyState } from '@/components/application/empty-state/empty-state';
+import { Badge } from '@/components/base/badges/badges';
+import { ButtonGroup, ButtonGroupItem } from '@/components/base/button-group/button-group';
+import { Button } from '@/components/base/buttons/button';
+import { Input } from '@/components/base/input/input';
+import { Tag, TagGroup, TagList } from '@/components/base/tags/tags';
+import { FeaturedIcon } from '@/components/foundations/featured-icon/featured-icon';
+import { conv, fmt, matchFor } from '@/lib/money';
+import type { InboxItem } from '@/lib/money';
+import { bankName, convLine, draftFrom, type Quick, when } from '@/lib/view';
+
+type Filter = 'new' | 'added' | 'ignored';
+
+// Quick edits survive tab switches and background refreshes.
+const QUICK = new Map<string, Quick>();
+
+export function Notifications() {
+  const { S, isOwner } = useApp();
+  const [f, setF] = useState<Filter>('new');
+  const [, bump] = useState(0);
+  const canNotify = typeof window !== 'undefined' && 'Notification' in window && Notification.permission === 'default';
+
+  const list = S.inbox.filter((i) => i.status === f).sort((a, b) => ((a.date || '') < (b.date || '') ? 1 : -1));
+  const counts = { new: 0, added: 0, ignored: 0 } as Record<Filter, number>;
+  S.inbox.forEach((i) => { counts[i.status]++; });
+  const last = S.importLast;
+
+  return (
+    <div className="flex flex-col gap-6">
+      <div className="flex flex-wrap items-center gap-3">
+        <ButtonGroup size="sm" aria-label="Show" selectedKeys={[f]} disallowEmptySelection onSelectionChange={(k) => { const v = [...k][0]; if (v) setF(v as Filter); }}>
+          <ButtonGroupItem id="new">To review{counts.new ? ` (${counts.new})` : ''}</ButtonGroupItem>
+          <ButtonGroupItem id="added">Accepted</ButtonGroupItem>
+          <ButtonGroupItem id="ignored">Dismissed</ButtonGroupItem>
+        </ButtonGroup>
+        <span className="text-sm text-tertiary">
+          {last
+            ? 'Gmail checked ' + new Date(last.at).toLocaleString('en-GB', { day: 'numeric', month: 'short', hour: 'numeric', minute: '2-digit' })
+            : isOwner ? 'Gmail not connected yet: Trip setup, Connect Gmail' : 'Gmail not connected yet'}
+        </span>
+        {canNotify && (
+          <Button size="sm" color="secondary" iconLeading={BellRinging01} className="sm:ml-auto" onClick={async () => { try { await Notification.requestPermission(); } catch { /* ignore */ } bump((n) => n + 1); }}>
+            Alert me in this browser
+          </Button>
+        )}
+      </div>
+
+      {!list.length ? (
+        <EmptyState size="sm" className="py-12">
+          <EmptyState.Header pattern="circle">
+            <EmptyState.FeaturedIcon icon={f === 'new' ? CheckDone01 : Inbox01} color={f === 'new' ? 'success' : 'gray'} theme={f === 'new' ? 'light' : 'modern'} />
+          </EmptyState.Header>
+          <EmptyState.Content>
+            <EmptyState.Title>{f === 'new' ? 'All caught up' : 'Nothing here'}</EmptyState.Title>
+            {f === 'new' && (
+              <EmptyState.Description>New EBL and City Bank charges appear here by themselves within about 10 minutes of the bank email.</EmptyState.Description>
+            )}
+          </EmptyState.Content>
+        </EmptyState>
+      ) : f === 'new' ? (
+        <div className="grid gap-4 lg:grid-cols-2">
+          {list.map((it) => <ReviewCard key={it.id} it={it} onChange={() => bump((n) => n + 1)} />)}
+        </div>
+      ) : (
+        <ul className="divide-y divide-secondary overflow-hidden rounded-xl bg-primary shadow-xs ring-1 ring-secondary">
+          {list.map((it) => <DoneRow key={it.id} it={it} />)}
+        </ul>
+      )}
+    </div>
+  );
+}
+
+function ReviewCard({ it, onChange }: { it: InboxItem; onChange: () => void }) {
+  const { S, D, op, openEntry, youName, pname } = useApp();
+  const [busy, setBusy] = useState(false);
+  const q = QUICK.get(it.id) ?? { what: it.merchant, off: [] };
+  const set = (n: Quick) => { QUICK.set(it.id, n); onChange(); };
+  const m = matchFor(S, it);
+  const inSplit = S.meta.people.filter((p) => !q.off.includes(p.id));
+  const fresh = Date.now() - (it.found || 0) < 36e5;
+
+  const accept = async () => {
+    if (!inSplit.length) return;
+    const e = draftFrom(it, q); setBusy(true);
+    const ok = await op([{ t: 'entry.put', e }], `Saved “${e.what}”`, () => op([{ t: 'entry.del', id: e.id }], 'Moved back to review'));
+    setBusy(false);
+    if (ok) QUICK.delete(it.id);
+  };
+
+  return (
+    <article aria-label={`Card charge ${it.merchant}`} data-testid={`note-${it.id}`} className="flex flex-col gap-4 rounded-xl bg-primary p-4 shadow-xs ring-1 ring-secondary md:p-5">
+      <div className="flex items-start gap-3">
+        <FeaturedIcon icon={CreditCard02} color="brand" theme="light" size="md" />
+        <div className="min-w-0 flex-1">
+          <p className="flex flex-wrap items-center gap-2 text-sm font-semibold text-primary">
+            {bankName(it)}
+            {fresh && <Badge size="sm" color="brand">New</Badge>}
+          </p>
+          <p className="text-sm text-tertiary">{when(it)}</p>
+          {it.avail ? <p className="text-xs text-quaternary">USD {it.avail} left on card</p> : null}
+        </div>
+        <div className="text-right tabular-nums">
+          <p className="text-lg font-semibold text-primary">{fmt(it.amt, it.cur)}</p>
+          <p className="text-xs text-tertiary">{convLine(S, it, D)}</p>
+        </div>
+      </div>
+
+      <Input
+        label="What for"
+        value={q.what}
+        maxLength={120}
+        onChange={(v) => set({ ...q, what: v })}
+        onKeyDown={(e) => { if (e.key === 'Enter') { e.preventDefault(); accept(); } }}
+      />
+
+      <div className="flex flex-col gap-2">
+        <p className="text-sm font-medium text-secondary">Who shares it</p>
+        <TagGroup
+          label="Who shares it"
+          size="md"
+          selectionMode="multiple"
+          selectedKeys={new Set(inSplit.map((p) => p.id))}
+          onSelectionChange={(keys) => {
+            const on = keys === 'all' ? S.meta.people.map((p) => p.id) : [...keys].map(String);
+            set({ ...q, off: S.meta.people.filter((p) => !on.includes(p.id)).map((p) => p.id) });
+          }}
+        >
+          <TagList className="flex flex-wrap gap-2">
+            {S.meta.people.map((p) => <Tag key={p.id} id={p.id}>{youName(p.id)}</Tag>)}
+          </TagList>
+        </TagGroup>
+        <p className="text-sm text-tertiary">
+          {inSplit.length
+            ? <>{q.off.length ? 'Everyone except ' + q.off.map(pname).join(', ') : 'Everyone'}, ≈ {fmt(conv(S, it.amt, it.cur, D) / inSplit.length, D)} each. Paid by {youName('me')}.</>
+            : <span className="text-error-primary">Pick at least one person</span>}
+        </p>
+      </div>
+
+      {m && <p className="rounded-lg bg-warning-primary px-3 py-2 text-sm text-warning-primary">You may have typed this already as “{m.what}”.</p>}
+
+      <div className="flex flex-wrap items-center gap-2">
+        <Button size="sm" iconLeading={CheckCircle} isDisabled={!inSplit.length} isLoading={busy} onClick={accept}>Accept</Button>
+        <Button size="sm" color="secondary" iconLeading={Edit03} onClick={() => openEntry(draftFrom(it, q), true)}>Edit</Button>
+        {m && (
+          <Button size="sm" color="secondary" iconLeading={Link01} onClick={() => op([{ t: 'entry.put', e: { ...m, src: it.id } }], `Linked to “${m.what}”`)}>
+            Same as “{m.what.slice(0, 22)}”
+          </Button>
+        )}
+        <Button size="sm" color="tertiary" iconLeading={XClose} className="ml-auto" onClick={() => op([{ t: 'inbox.set', id: it.id, status: 'ignored' }], 'Dismissed', () => op([{ t: 'inbox.set', id: it.id, status: 'new' }]))}>
+          Dismiss
+        </Button>
+      </div>
+    </article>
+  );
+}
+
+function DoneRow({ it }: { it: InboxItem }) {
+  const { S, D, op, openEntry } = useApp();
+  const linked = it.eid ? S.entries.find((e) => e.id === it.eid) : undefined;
+  const dup = it.dupOf ? S.inbox.find((o) => o.id === it.dupOf) : undefined;
+  return (
+    <li className="flex flex-wrap items-center gap-x-4 gap-y-2 px-4 py-3.5">
+      <div className="min-w-0 flex-1">
+        <p className="truncate text-sm font-semibold text-primary">{it.merchant}</p>
+        <p className="text-sm text-tertiary">{bankName(it)}, {when(it)}</p>
+        {linked && <p className="text-sm text-tertiary">Saved as “{linked.what}”</p>}
+        {dup && <p className="text-sm text-tertiary">Dismissed by itself: same charge as the other EBL email</p>}
+      </div>
+      <div className="text-right tabular-nums">
+        <p className="text-sm font-semibold text-primary">{fmt(it.amt, it.cur)}</p>
+        <p className="text-xs text-tertiary">{convLine(S, it, D)}</p>
+      </div>
+      {it.status === 'ignored' ? (
+        <Button size="sm" color="secondary" onClick={() => op([{ t: 'inbox.set', id: it.id, status: 'new' }], 'Moved back to review')}>Move back to review</Button>
+      ) : linked ? (
+        <Button size="sm" color="secondary" onClick={() => openEntry(structuredClone(linked))}>Open expense</Button>
+      ) : null}
+    </li>
+  );
+}

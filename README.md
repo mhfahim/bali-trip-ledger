@@ -10,7 +10,7 @@ Split card spends on a trip, see who owes whom in BDT or USD, and pull EBL and C
 
 ## Deploy on Vercel
 
-1. On vercel.com choose **Add New, Project**, import this GitHub repo. Framework preset: **Other**. Leave build settings empty.
+1. On vercel.com choose **Add New, Project**, import this GitHub repo. Framework preset: **Other**. Build settings come from `vercel.json` (`npm run build`, output `dist`).
 2. Before the first deploy, add an environment variable **`SETUP_CODE`** with any secret phrase. You type it once to create the owner login.
 3. Deploy. Then open the project's **Storage** tab, add **Upstash for Redis** (free tier) and connect it to the project. This sets `KV_REST_API_URL` and `KV_REST_API_TOKEN`.
 4. Redeploy (Deployments, three dots, Redeploy) so the database variables take effect.
@@ -23,6 +23,13 @@ Optional: set `AUTH_SECRET` to a long random string. Without it a secret is gene
 
 ```bash
 npm install
-npm run dev     # http://localhost:3000, in-memory database, setup code "dev"
-npm test        # email parser tests
+npm run build   # Vite bundle in dist/
+npm run api     # serves dist/ and the API on http://localhost:3000, in-memory database, setup code "dev"
+npm run dev     # optional: Vite hot reload on :5173, proxying /api to :3000 (keep `npm run api` running)
+npm run typecheck
+npm test        # parser and database tests
 ```
+
+## Design
+
+The interface is React 19 with [Untitled UI React](https://www.untitledui.com/react) components (MIT, copied into `src/components`, see `src/components/UNTITLED-UI-LICENSE`), Tailwind CSS v4 and React Aria. The brand colour is Untitled UI Teal, set in `src/styles/theme.css`. Light and dark mode follow the device.
