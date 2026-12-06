@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react';
 import type { FormEvent, ReactNode } from 'react';
-import { Copy01, Key01, Link01, Lock01, Mail01, Plane, Share04, SunSetting01, Trash01, UserPlus01, Users01 } from '@untitledui/icons';
+import { Copy01, Key01, Link01, Lock01, Mail01, LogOut01, Plane, Share04, SunSetting01, Trash01, UserPlus01, Users01 } from '@untitledui/icons';
 import type { FC } from 'react';
 import { toast } from 'sonner';
 import { useApp } from '@/app-context';
@@ -16,6 +16,8 @@ import type { Person, User } from '@/lib/money';
 import { num } from '@/lib/view';
 import { ConfirmButton } from '@/ui/confirm-button';
 import { SoftTag } from '@/ui/soft-tag';
+import { CARD } from '@/ui/card';
+import { cx } from '@/utils/cx';
 import { ChoiceChips } from '@/ui/chips';
 import { useTheme, type ThemePref } from '@/lib/theme';
 
@@ -33,7 +35,7 @@ function Card({ icon, title, desc, children, footer, onSubmit, id }: { icon: FC<
       {footer && <div className="mt-auto flex flex-wrap items-center justify-end gap-3 border-t border-secondary px-4 py-4 md:px-6">{footer}</div>}
     </>
   );
-  const cls = 'flex flex-col rounded-xl bg-primary ring-1 ring-secondary';
+  const cls = cx(CARD, 'flex flex-col');
   return onSubmit ? <form id={id} className={cls} onSubmit={onSubmit} noValidate>{body}</form> : <section id={id} className={cls}>{body}</section>;
 }
 
@@ -287,8 +289,10 @@ function PasswordCard() {
 
 function AppearanceCard() {
   const { pref, setPref } = useTheme();
+  const { logout } = useApp();
   return (
-    <Card icon={SunSetting01} title="Appearance" desc="Light or dark, just for this device. System follows your phone or computer setting.">
+    <Card icon={SunSetting01} title="Appearance" desc="Light or dark, just for this device. System follows your phone or computer setting."
+      footer={<Button size="sm" color="secondary" iconLeading={LogOut01} onClick={logout}>Log out</Button>}>
       <ChoiceChips<ThemePref> label="Appearance" value={pref} onChange={setPref}
         options={[{ id: 'system', label: 'System' }, { id: 'light', label: 'Light' }, { id: 'dark', label: 'Dark' }]} />
     </Card>

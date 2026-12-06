@@ -19,6 +19,11 @@ export interface AppCtx {
   openEntry: (e?: Partial<Entry>, fromMail?: boolean) => void;
   openPay: (p?: Pay, withPerson?: string) => void;
   showPerson: (id: string) => void;
+  /** Read-only details of one expense; Edit is a step from there. */
+  viewEntry: (id: string) => void;
+  /** A person's paid, share and balance, and why their share differs from someone else's. */
+  viewPerson: (id: string) => void;
+  logout: () => void;
 }
 
 export const Ctx = createContext<AppCtx | null>(null);

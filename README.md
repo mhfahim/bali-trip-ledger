@@ -35,4 +35,4 @@ npm test        # parser and database tests
 
 ## Design
 
-The interface is React 19 with [Untitled UI React](https://www.untitledui.com/react) components (MIT, copied into `src/components`, see `src/components/UNTITLED-UI-LICENSE`), Tailwind CSS v4 and React Aria. The brand colour is Untitled UI Blue, set in `src/styles/theme.css`. Light and dark mode follow the device.
+The interface is React 19 with [Untitled UI React](https://www.untitledui.com/react) components (MIT, copied into `src/components`, see `src/components/UNTITLED-UI-LICENSE`), Tailwind CSS v4 and React Aria. The brand colour is the Untitled UI purple, set in `src/styles/theme.css`. Light and dark mode follow the device unless you pick one with the sun/moon button or in Trip setup, Appearance.

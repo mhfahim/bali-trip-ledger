@@ -7,7 +7,6 @@ import { Avatar } from '@/components/base/avatar/avatar';
 import { ButtonGroup, ButtonGroupItem } from '@/components/base/button-group/button-group';
 import { Button } from '@/components/base/buttons/button';
 import { Tab, TabList, TabPanel, Tabs } from '@/components/application/tabs/tabs';
-import { FeaturedIcon } from '@/components/foundations/featured-icon/featured-icon';
 import { LoadingIndicator } from '@/components/application/loading-indicator/loading-indicator';
 import { api, ApiError } from '@/lib/api';
 import { calc, emptyState, fmt, initials, nowLocal, otherCur, settleUp } from '@/lib/money';
@@ -22,6 +21,9 @@ import { EntryModal } from '@/screens/entry-modal';
 import { Ledger } from '@/screens/ledger';
 import { Notifications } from '@/screens/notifications';
 import { PayModal } from '@/screens/pay-modal';
+import { ExpenseSheet } from '@/screens/expense-sheet';
+import { PersonSheet } from '@/screens/person-sheet';
+import { CARD } from '@/ui/card';
 import { Setup } from '@/screens/setup';
 import { cx } from '@/utils/cx';
 
@@ -72,10 +74,11 @@ function Shell({ me, onLogout }: { me: User; onLogout: () => void }) {
   const [pf, setPf] = useState('');
   const [entry, setEntry] = useState<{ e?: Partial<Entry>; fromMail?: boolean } | null>(null);
   const [pay, setPay] = useState<{ p?: Pay; withPerson?: string } | null>(null);
+  const [sheet, setSheet] = useState<{ k: 'e' | 'p'; id: string } | null>(null);
   const [status, setStatus] = useState('');
   const knownNew = useRef<Set<string> | null>(null);
   const viewRef = useRef(view); viewRef.current = view;
-  const modalOpen = useRef(false); modalOpen.current = !!entry || !!pay;
+  const modalOpen = useRef(false); modalOpen.current = !!entry || !!pay || !!sheet;
 
   const P = me.pid || 'me';
   const isOwner = me.role === 'owner';
@@ -157,7 +160,10 @@ function Shell({ me, onLogout }: { me: User; onLogout: () => void }) {
     return {
       S, me, D, setD, op, refresh, P, isOwner, pname,
       youName: (id: string) => (id === P ? 'You' : pname(id)),
-      openEntry: (e?: Partial<Entry>, fromMail?: boolean) => setEntry({ e, fromMail }),
+      openEntry: (e?: Partial<Entry>, fromMail?: boolean) => { setSheet(null); setEntry({ e, fromMail }); },
+      viewEntry: (id: string) => setSheet({ k: 'e', id }),
+      viewPerson: (id: string) => setSheet({ k: 'p', id }),
+      logout: () => { logout(); },
       openPay: (p?: Pay, withPerson?: string) => setPay({ p, withPerson }),
       showPerson: (id: string) => {
         setPf(id); goto('ledger');
@@ -165,11 +171,11 @@ function Shell({ me, onLogout }: { me: User; onLogout: () => void }) {
       },
     };
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [S, me, D, op, refresh, P, isOwner]);
+  }, [S, me, D, op, refresh, P, isOwner, logout]);
 
   return (
     <Ctx.Provider value={ctx}>
-      <div className="min-h-dvh bg-primary">
+      <div className="min-h-dvh bg-secondary_alt">
         <Header tripName={tripName} newCount={newCount} onBell={() => goto('notifications')} onLogout={() => logout()} />
         <Balances />
         <main className="mx-auto max-w-6xl px-4 pb-16 md:px-8">
@@ -203,6 +209,8 @@ function Shell({ me, onLogout }: { me: User; onLogout: () => void }) {
         </main>
       </div>
       {entry && <EntryModal key={entry.e?.id || 'new'} init={entry.e} fromMail={entry.fromMail} onClose={() => setEntry(null)} />}
+      {sheet?.k === 'e' && <ExpenseSheet key={sheet.id} id={sheet.id} onClose={() => setSheet(null)} />}
+      {sheet?.k === 'p' && <PersonSheet key={sheet.id} id={sheet.id} onClose={() => setSheet(null)} />}
       {pay && <PayModal init={pay.p} withPerson={pay.withPerson} onClose={() => setPay(null)} />}
     </Ctx.Provider>
   );
@@ -216,9 +224,9 @@ function Header({ tripName, newCount, onBell, onLogout }: { tripName: string; ne
   const { D, setD, me, isOwner, openEntry } = useApp();
   const { dark, setPref } = useTheme();
   return (
-    <header className="sticky top-0 z-30 border-b border-secondary bg-primary/95 backdrop-blur">
+    <header className="sticky top-0 z-30 border-b border-secondary bg-primary/90 backdrop-blur-md">
       <div className="mx-auto flex max-w-6xl items-center gap-3 px-4 py-3 md:px-8">
-        <FeaturedIcon icon={Plane} color="brand" theme="light" size="md" className="max-sm:hidden" />
+        <span aria-hidden className="flex size-9 shrink-0 items-center justify-center rounded-[10px] bg-linear-to-br from-brand-500 to-brand-700 text-white shadow-xs-skeuomorphic ring-1 ring-black/10 ring-inset"><Plane className="size-5" /></span>
         <div className="min-w-0 flex-1">
           <p className="truncate text-md font-semibold text-primary">{tripName}</p>
           <p className="truncate text-xs text-tertiary">Logged in as {me.name}{isOwner ? ' (owner)' : ''}</p>
@@ -227,7 +235,7 @@ function Header({ tripName, newCount, onBell, onLogout }: { tripName: string; ne
           <ButtonGroupItem id="BDT">BDT</ButtonGroupItem>
           <ButtonGroupItem id="USD">USD</ButtonGroupItem>
         </ButtonGroup>
-        <Button color="tertiary" size="sm" iconLeading={dark ? Sun : Moon01} aria-label={dark ? 'Switch to light mode' : 'Switch to dark mode'} onClick={() => setPref(dark ? 'light' : 'dark')} />
+        <Button color="tertiary" size="sm" iconLeading={dark ? Sun : Moon01} aria-label={dark ? 'Switch to light mode' : 'Switch to dark mode'} onClick={() => setPref(dark ? 'light' : 'dark')} className="max-sm:hidden" />
         {isOwner && <div className="relative">
           <Button color="tertiary" size="sm" iconLeading={Bell01} aria-label={newCount ? `${newCount} card charges to review` : 'Notifications'} onClick={onBell} />
           {newCount > 0 && (
@@ -236,7 +244,7 @@ function Header({ tripName, newCount, onBell, onLogout }: { tripName: string; ne
         </div>}
         <Button size="sm" iconLeading={Plus} onClick={() => openEntry()} className="max-sm:hidden">Add expense</Button>
         <Button size="sm" iconLeading={Plus} onClick={() => openEntry()} aria-label="Add expense" className="sm:hidden" />
-        <Button color="tertiary" size="sm" iconLeading={LogOut01} aria-label="Log out" onClick={onLogout} />
+        <Button color="tertiary" size="sm" iconLeading={LogOut01} aria-label="Log out" onClick={onLogout} className="max-sm:hidden" />
       </div>
     </header>
   );
@@ -244,7 +252,7 @@ function Header({ tripName, newCount, onBell, onLogout }: { tripName: string; ne
 
 
 function Balances() {
-  const { S, D, P, pname, youName, openPay, showPerson } = useApp();
+  const { S, D, P, pname, youName, openPay, viewPerson } = useApp();
   const o = otherCur(D);
   const c = calc(S, D); const c2 = calc(S, o);
   const mine = c.bal[P] || 0;
@@ -261,7 +269,7 @@ function Balances() {
   return (
     <section className="mx-auto grid max-w-6xl gap-4 px-4 pt-6 md:px-8 lg:grid-cols-[minmax(0,5fr)_minmax(0,7fr)]">
       <div className="flex flex-col gap-4">
-        <div className="flex flex-col gap-4 rounded-xl bg-primary p-5 ring-1 ring-secondary">
+        <div className={cx(CARD, 'flex flex-col gap-4 p-5')}>
           <div className="flex items-center justify-between gap-3">
             <p className="text-sm font-medium text-tertiary">Your balance</p>
             {Math.abs(mine) < 0.005 ? <SoftTag dot color="gray">Settled</SoftTag>
@@ -283,7 +291,7 @@ function Balances() {
           {c.est && <p className="text-xs text-quaternary">≈ Some amounts use the exchange rates in Trip setup until the exact BDT or USD charge is typed in.</p>}
         </div>
 
-        <div className="rounded-xl bg-primary ring-1 ring-secondary" data-testid="settle-up">
+        <div className={cx(CARD, 'overflow-hidden')} data-testid="settle-up">
           <div className="flex items-center justify-between border-b border-secondary px-5 py-3">
             <p className="text-sm font-semibold text-primary">Settle up</p>
             <p className="text-xs text-tertiary">{plan.length ? `${plan.length} ${plan.length === 1 ? 'transfer' : 'transfers'} settles everyone` : ''}</p>
@@ -295,7 +303,7 @@ function Balances() {
               {plan.map((t) => {
                 const me = t.from === P || t.to === P;
                 return (
-                  <li key={t.from + t.to} className={cx('flex items-center gap-3 px-5 py-3', me && 'bg-secondary')}>
+                  <li key={t.from + t.to} className={cx('flex items-center gap-3 px-5 py-3', me && 'bg-utility-brand-50')}>
                     <span className="min-w-0 flex-1 text-sm text-secondary">
                       <b className="font-semibold text-primary">{youName(t.from)}</b> {t.from === P ? 'pay' : 'pays'} <b className="font-semibold text-primary">{t.to === P ? 'you' : pname(t.to)}</b>
                     </span>
@@ -309,10 +317,10 @@ function Balances() {
         </div>
       </div>
 
-      <div className="overflow-hidden rounded-xl bg-primary ring-1 ring-secondary" data-testid="group">
+      <div className={cx(CARD, 'overflow-hidden')} data-testid="group">
         <div className="flex items-center justify-between border-b border-secondary px-5 py-3">
           <p className="text-sm font-semibold text-primary">Group balances</p>
-          <p className="text-xs text-tertiary">{people.length} people, the same for everyone</p>
+          <p className="text-xs text-tertiary">{people.length} people · tap a name to see why shares differ</p>
         </div>
         <table className="w-full text-sm">
           <thead>
@@ -330,9 +338,9 @@ function Balances() {
             {people.map((p) => {
               const b = c.bal[p.id] || 0;
               return (
-                <tr key={p.id} className="cursor-pointer transition duration-100 hover:bg-primary_hover" onClick={() => showPerson(p.id)} data-person={p.name}>
+                <tr key={p.id} className="cursor-pointer transition duration-100 hover:bg-primary_hover" onClick={() => viewPerson(p.id)} data-person={p.name}>
                   <td className="px-5 py-3">
-                    <button type="button" className="flex items-center gap-2.5 text-left outline-focus-ring focus-visible:outline-2" onClick={(e) => { e.stopPropagation(); showPerson(p.id); }}>
+                    <button type="button" className="flex items-center gap-2.5 text-left outline-focus-ring focus-visible:outline-2" onClick={(e) => { e.stopPropagation(); viewPerson(p.id); }}>
                       <Avatar size="xs" initials={initials(p.name)} />
                       <span className="font-medium text-primary">{p.name}</span>
                       {p.id === P && <span className="text-xs text-quaternary">you</span>}

@@ -1,6 +1,6 @@
 import { useState } from 'react';
 import type { KeyboardEvent, MouseEvent } from 'react';
-import { Check, Edit03, Plus, Receipt, SearchLg, XClose } from '@untitledui/icons';
+import { ArrowRight, BankNote01, Check, CreditCard02, Edit03, Plus, Receipt, SearchLg, SwitchHorizontal01, XClose } from '@untitledui/icons';
 import { useApp } from '@/app-context';
 import { EmptyState } from '@/components/application/empty-state/empty-state';
 import { Avatar } from '@/components/base/avatar/avatar';
@@ -11,6 +11,7 @@ import { CARD_LABEL, conv, dayLabel, eblUsdFromBalance, exact, fmt, initials, ot
 import type { Entry, Pay } from '@/lib/money';
 import { num } from '@/lib/view';
 import { CARD_TINT, SoftTag } from '@/ui/soft-tag';
+import { CARD } from '@/ui/card';
 import { cx } from '@/utils/cx';
 
 type Item = { k: 'e'; d: string; e: Entry } | { k: 'p'; d: string; p: Pay };
@@ -90,7 +91,8 @@ export function Ledger({ pf: pfIn, setPf }: { pf: string; setPf: (v: string) => 
           )}
         </EmptyState>
       ) : (
-        <div className="overflow-hidden rounded-xl bg-primary ring-1 ring-secondary">
+        <>
+        <div className={cx(CARD, 'overflow-hidden max-md:hidden')}>
           <div className={cx('hidden border-b border-secondary px-4 py-2.5 text-xs font-medium text-tertiary', COLS)} aria-hidden>
             <span>Time</span><span>What for</span><span>Paid by</span><span>Split between</span><span>Card</span>
             <span className="text-right">{pf ? `${youName(pf)}'s share` : `Amount (${D})`}</span><span className="text-right">BDT charged</span>
@@ -107,6 +109,21 @@ export function Ledger({ pf: pfIn, setPf }: { pf: string; setPf: (v: string) => 
             </section>
           ))}
         </div>
+        <div className="flex flex-col gap-6 md:hidden">
+          {days.map((g) => (
+            <section key={g.key} aria-label={dayLabel(g.key)} className="flex flex-col gap-3">
+              <h3 className="flex items-center gap-3 text-sm font-semibold text-secondary">
+                <span>{dayLabel(g.key)}</span>
+                <span aria-hidden className="h-px flex-1 bg-border-secondary" />
+                <span className="font-medium text-tertiary tabular-nums">{fmt(g.total, D)}{pf ? ` for ${youName(pf)}` : ''}</span>
+              </h3>
+              <ul className="flex flex-col gap-3">
+                {g.items.map((it) => (it.k === 'e' ? <EntryCard key={it.e.id} e={it.e} pf={pf} /> : <PayCard key={it.p.id} p={it.p} />))}
+              </ul>
+            </section>
+          ))}
+        </div>
+        </>
       )}
     </div>
   );
@@ -136,13 +153,13 @@ function Payer({ id }: { id: string }) {
 }
 
 function EntryRow({ e, pf }: { e: Entry; pf: string }) {
-  const { S, D, me, openEntry, youName } = useApp();
+  const { S, D, me, viewEntry, youName } = useApp();
   const v = val(S, e); const amt = v[D]; const o = otherCur(D);
   const shown = pf ? shares(S, e, amt)[pf] || 0 : amt;
   const sub = pf ? `of ${fmt(amt, D)}` : e.cur !== D ? fmt(e.amt, e.cur) : fmt(v[o], o);
   const ps = parts(S, e.split);
   const adder = e.by && e.by !== me.username ? S.members?.find((m) => m.username === e.by)?.name : null;
-  const open = () => openEntry(structuredClone(e));
+  const open = () => viewEntry(e.id);
   const note = [e.custom ? 'exact amounts' : '', e.note, adder ? `added by ${adder}` : ''].filter(Boolean).join(' · ');
 
   return (
@@ -259,6 +276,67 @@ function PayRow({ p }: { p: Pay }) {
         {p.cur !== D && <span className="block text-xs text-tertiary tabular-nums">{fmt(p.amt, p.cur)}</span>}
       </span>
       <span className="hidden md:block" />
+    </li>
+  );
+}
+
+const CARD_ICON = {
+  ebl: 'bg-utility-blue-50 text-utility-blue-600 ring-utility-blue-200',
+  city: 'bg-utility-purple-50 text-utility-purple-600 ring-utility-purple-200',
+  cash: 'bg-utility-yellow-50 text-utility-yellow-600 ring-utility-yellow-200',
+  other: 'bg-utility-neutral-50 text-utility-neutral-600 ring-utility-neutral-200',
+} as const;
+
+/** Mobile ledger item, in the Untitled UI card pattern: icon and heading, details, then a footer action. */
+function EntryCard({ e, pf }: { e: Entry; pf: string }) {
+  const { S, D, viewEntry, youName } = useApp();
+  const v = val(S, e); const amt = v[D]; const o = otherCur(D);
+  const shown = pf ? shares(S, e, amt)[pf] || 0 : amt;
+  const ps = parts(S, e.split);
+  const everyone = ps.length === S.meta.people.length && ps.length > 1;
+  const Icon = e.card === 'cash' ? BankNote01 : CreditCard02;
+  return (
+    <li data-testid={`m-${e.id}`} className={cx(CARD, 'overflow-hidden')}>
+      <button type="button" onClick={() => viewEntry(e.id)} aria-label={`${e.what}, ${fmt(shown, D)}. View details`} className="flex w-full flex-col text-left outline-focus-ring transition duration-100 active:bg-primary_hover focus-visible:outline-2 focus-visible:-outline-offset-2">
+        <span className="flex w-full items-start gap-3 px-4 pt-4 pb-3">
+          <span aria-hidden className={cx('flex size-10 shrink-0 items-center justify-center rounded-lg ring-1 ring-inset', CARD_ICON[e.card])}><Icon className="size-5" /></span>
+          <span className="min-w-0 flex-1">
+            <span className="block truncate text-md font-medium text-primary">{e.what}</span>
+            <span className="block truncate text-sm text-tertiary">{timeLabel(e.date)} · {CARD_LABEL[e.card]} · paid by {youName(e.payer)}</span>
+          </span>
+          <span className="shrink-0 text-right tabular-nums">
+            <span className="block text-md font-semibold text-primary">{exact(v, D) ? '' : '≈ '}{fmt(shown, D)}</span>
+            <span className="block text-xs text-tertiary">{pf ? `of ${fmt(amt, D)}` : e.cur !== D ? fmt(e.amt, e.cur) : fmt(v[o], o)}</span>
+          </span>
+        </span>
+        <span className="flex w-full items-center gap-2 px-4 pb-4">
+          <span className="flex -space-x-1.5">
+            {ps.slice(0, 5).map((id) => <Avatar key={id} size="xs" initials={initials(S.meta.people.find((p) => p.id === id)?.name || '?')} className="ring-2 ring-bg-primary_alt" />)}
+          </span>
+          <span className="min-w-0 flex-1 truncate text-sm text-secondary">{everyone ? 'Everyone' : ps.map(youName).join(', ')}</span>
+          {v.xBDT ? <SoftTag dot color="green">Exact</SoftTag> : <SoftTag dot color="gray">Estimate</SoftTag>}
+        </span>
+        <span className="flex w-full items-center justify-between gap-3 border-t border-secondary px-4 py-3">
+          <span className="truncate text-xs text-tertiary">{e.chBDT ? `BDT charged ${fmt(e.chBDT, 'BDT')}` : v.viaRate ? `${fmt(e.chUSD as number, 'USD')} × ${v.viaRate}` : e.cur === 'BDT' ? 'Paid in BDT' : 'No exact BDT yet'}{e.note ? ` · ${e.note}` : ''}</span>
+          <span className="flex shrink-0 items-center gap-1 text-sm font-semibold text-brand-secondary">View details <ArrowRight className="size-4" aria-hidden /></span>
+        </span>
+      </button>
+    </li>
+  );
+}
+
+function PayCard({ p }: { p: Pay }) {
+  const { S, D, P, pname, youName, openPay } = useApp();
+  return (
+    <li data-testid={`mp-${p.id}`} className={cx(CARD, 'overflow-hidden')}>
+      <button type="button" onClick={() => openPay({ ...p })} className="flex w-full items-center gap-3 px-4 py-4 text-left outline-focus-ring active:bg-primary_hover focus-visible:outline-2 focus-visible:-outline-offset-2">
+        <span aria-hidden className="flex size-10 shrink-0 items-center justify-center rounded-lg bg-utility-green-50 text-utility-green-600 ring-1 ring-utility-green-200 ring-inset"><SwitchHorizontal01 className="size-5" /></span>
+        <span className="min-w-0 flex-1">
+          <span className="block truncate text-md font-medium text-primary">{youName(p.from)} paid {p.to === P ? 'you' : pname(p.to)}</span>
+          <span className="block truncate text-sm text-tertiary">{timeLabel(p.date)} · Payment{p.note ? ` · ${p.note}` : ''}</span>
+        </span>
+        <span className="shrink-0 text-md font-semibold text-utility-green-700 tabular-nums">{fmt(conv(S, p.amt, p.cur, D), D)}</span>
+      </button>
     </li>
   );
 }

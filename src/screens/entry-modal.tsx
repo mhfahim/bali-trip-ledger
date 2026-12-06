@@ -101,7 +101,7 @@ export function EntryModal({ init, fromMail, onClose }: { init?: Partial<Entry>;
         </>
       }
     >
-      <Input label="What for" placeholder="Grab to Red Ruby" value={what} onChange={setWhat} maxLength={120} autoFocus />
+      <Input label="What for" placeholder="Grab to Red Ruby" value={what} onChange={setWhat} maxLength={120} autoFocus={isNew && !fromMail && window.matchMedia('(pointer: fine)').matches} />
       <div className="grid gap-4 sm:grid-cols-2">
         <Input label="Date and time" type="datetime-local" value={date} onChange={setDate} />
         <NativeSelect

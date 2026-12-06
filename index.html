@@ -4,7 +4,7 @@
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width,initial-scale=1" />
     <meta name="robots" content="noindex" />
-    <meta name="theme-color" content="#175CD3" />
+    <meta name="theme-color" content="#7F56D9" />
     <title>Trip Ledger</title>
     <link rel="preconnect" href="https://fonts.googleapis.com" />
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
@@ -15,7 +15,7 @@
         var p = null; try { p = localStorage.getItem('theme'); } catch (e) {}
         var dark = p === 'dark' || (p !== 'light' && window.matchMedia('(prefers-color-scheme: dark)').matches);
         document.documentElement.classList.toggle('dark-mode', dark);
-        if (dark) document.querySelector('meta[name="theme-color"]').setAttribute('content', '#0C111D');
+        if (dark) document.querySelector('meta[name="theme-color"]').setAttribute('content', '#0A0A0A');
       })();
     </script>
   </head>

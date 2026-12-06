@@ -10,6 +10,8 @@ import type { InboxItem } from '@/lib/money';
 import { bankName, convLine, draftFrom, type Quick, when } from '@/lib/view';
 import { PeopleChips } from '@/ui/chips';
 import { ConfirmButton } from '@/ui/confirm-button';
+import { CARD } from '@/ui/card';
+import { cx } from '@/utils/cx';
 import { SoftTag } from '@/ui/soft-tag';
 
 type Filter = 'new' | 'added' | 'ignored';
@@ -70,7 +72,7 @@ export function Notifications() {
           {list.map((it) => <ReviewCard key={it.id} it={it} onChange={() => bump((n) => n + 1)} />)}
         </div>
       ) : (
-        <ul className="divide-y divide-secondary overflow-hidden rounded-xl bg-primary ring-1 ring-secondary">
+        <ul className={cx(CARD, 'divide-y divide-secondary overflow-hidden')}>
           {list.map((it) => <DoneRow key={it.id} it={it} />)}
         </ul>
       )}
@@ -100,7 +102,7 @@ function ReviewCard({ it, onChange }: { it: InboxItem; onChange: () => void }) {
   };
 
   return (
-    <article aria-label={`Card charge ${it.merchant}`} data-testid={`note-${it.id}`} className="flex flex-col gap-4 rounded-xl bg-primary p-4 ring-1 ring-secondary md:p-5">
+    <article aria-label={`Card charge ${it.merchant}`} data-testid={`note-${it.id}`} className={cx(CARD, 'flex flex-col gap-4 p-4 md:p-5')}>
       <div className="flex flex-wrap items-center gap-2">
         <SoftTag color="orange" dot>To review</SoftTag>
         <SoftTag color={it.bank === 'city' ? 'purple' : 'blue'}>{bankName(it)}</SoftTag>
@@ -172,7 +174,7 @@ function ReviewCard({ it, onChange }: { it: InboxItem; onChange: () => void }) {
 }
 
 function DoneRow({ it }: { it: InboxItem }) {
-  const { S, D, op, openEntry } = useApp();
+  const { S, D, op, viewEntry } = useApp();
   const linked = it.eid ? S.entries.find((e) => e.id === it.eid) : undefined;
   const dup = it.dupOf ? S.inbox.find((o) => o.id === it.dupOf) : undefined;
   return (
@@ -196,7 +198,7 @@ function DoneRow({ it }: { it: InboxItem }) {
           <ConfirmButton size="sm" color="tertiary-destructive" iconLeading={Trash01} onConfirm={() => op([{ t: 'inbox.del', id: it.id }], 'Deleted for good')}>Delete</ConfirmButton>
         </span>
       ) : linked ? (
-        <Button size="sm" color="secondary" onClick={() => openEntry(structuredClone(linked))}>Open expense</Button>
+        <Button size="sm" color="secondary" onClick={() => viewEntry(linked.id)}>Open expense</Button>
       ) : null}
     </li>
   );

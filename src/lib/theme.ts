@@ -18,7 +18,7 @@ const isDark = (p: ThemePref) => (p === 'system' ? mq().matches : p === 'dark');
 function apply() {
   const dark = isDark(getPref());
   document.documentElement.classList.toggle('dark-mode', dark);
-  document.querySelector('meta[name="theme-color"]')?.setAttribute('content', dark ? '#0C111D' : '#175CD3');
+  document.querySelector('meta[name="theme-color"]')?.setAttribute('content', dark ? '#0A0A0A' : '#7F56D9');
   subs.forEach((f) => f());
 }
 
