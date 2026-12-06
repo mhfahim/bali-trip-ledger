@@ -8,14 +8,16 @@ export interface Entry {
   id: string; what: string; note: string; date: string; amt: number; cur: Cur; card: Card;
   chUSD: number | null; chBDT: number | null; payer: string;
   split: { mode: SplitMode; ids: string[] }; custom: Record<string, number> | null; src: string | null;
+  by?: string; editedBy?: string; at?: number;
 }
-export interface Pay { id: string; from: string; to: string; amt: number; cur: Cur; date: string; note: string }
+export interface Pay { id: string; from: string; to: string; amt: number; cur: Cur; date: string; note: string; by?: string }
+export interface Member { username: string; name: string; pid: string | null; role: 'owner' | 'editor' }
 export interface InboxItem {
   id: string; bank: 'ebl' | 'city'; kind: 'otp' | 'alert'; cur: Cur; amt: number; merchant: string;
   date: string | null; avail: number | null; status: 'new' | 'added' | 'ignored'; eid: string | null; dupOf?: string | null; found?: number;
 }
 export interface Meta { people: Person[]; rates: { usdBdt: number; usdIdr: number }; trip: { name?: string; from?: string; to?: string } }
-export interface State { meta: Meta; entries: Entry[]; pays: Pay[]; inbox: InboxItem[]; importLast: { at: number; added: number } | null }
+export interface State { meta: Meta; entries: Entry[]; pays: Pay[]; inbox: InboxItem[]; importLast: { at: number; added: number } | null; members?: Member[] }
 export interface User { username: string; name: string; role: 'owner' | 'editor'; pid: string | null; created?: number }
 
 export const emptyState: State = { meta: { people: [], rates: { usdBdt: 122, usdIdr: 16700 }, trip: {} }, entries: [], pays: [], inbox: [], importLast: null };
@@ -79,7 +81,33 @@ export function calc(S: State, cur: Shown) {
   }
   for (const p of S.pays) { if (p.cur !== cur) est = true; add(p.from, p.to, -conv(S, p.amt, p.cur, cur)); }
   const net = (a: string, b: string) => ((debt[b] || {})[a] || 0) - ((debt[a] || {})[b] || 0); // > 0: b owes a
-  return { spent, total, est, net };
+  // Group view, the same for everyone: what each person paid, their share,
+  // and their balance (> 0: the group owes them, < 0: they owe the group).
+  const paid: Record<string, number> = {}; const bal: Record<string, number> = {};
+  for (const e of S.entries) {
+    const amt = val(S, e)[cur]; paid[e.payer] = (paid[e.payer] || 0) + amt; bal[e.payer] = (bal[e.payer] || 0) + amt;
+    const sh = shares(S, e, amt);
+    for (const p in sh) bal[p] = (bal[p] || 0) - sh[p];
+  }
+  for (const p of S.pays) { const a = conv(S, p.amt, p.cur, cur); bal[p.from] = (bal[p.from] || 0) + a; bal[p.to] = (bal[p.to] || 0) - a; }
+  return { spent, total, est, net, paid, bal };
+}
+
+/** Fewest transfers that settle the group: biggest debtor pays biggest creditor, repeat. */
+export function settleUp(bal: Record<string, number>) {
+  const eps = 0.005;
+  const cred = Object.entries(bal).filter(([, v]) => v > eps).map(([id, v]) => ({ id, v })).sort((a, b) => b.v - a.v);
+  const debt = Object.entries(bal).filter(([, v]) => v < -eps).map(([id, v]) => ({ id, v: -v })).sort((a, b) => b.v - a.v);
+  const out: { from: string; to: string; amt: number }[] = [];
+  let i = 0; let j = 0;
+  while (i < debt.length && j < cred.length) {
+    const x = Math.min(debt[i].v, cred[j].v);
+    if (x > eps) out.push({ from: debt[i].id, to: cred[j].id, amt: x });
+    debt[i].v -= x; cred[j].v -= x;
+    if (debt[i].v <= eps) i++;
+    if (cred[j].v <= eps) j++;
+  }
+  return out;
 }
 
 const pad = (n: number) => String(n).padStart(2, '0');

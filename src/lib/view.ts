@@ -1,5 +1,5 @@
 import type { Entry, InboxItem, Shown, State } from './money';
-import { calc, conv, dayLabel, fmt, nowLocal, otherCur, shares, timeLabel, uid, val } from './money';
+import { calc, conv, dayLabel, fmt, nowLocal, otherCur, settleUp, timeLabel, uid } from './money';
 
 export const pnameOf = (S: State, id: string) => S.meta.people.find((p) => p.id === id)?.name ?? 'Removed person';
 
@@ -37,21 +37,18 @@ export function draftFrom(it: InboxItem, q: Quick): Entry {
 export function summary(S: State, D: Shown, me: string) {
   const o = otherCur(D); const c = calc(S, D); const c2 = calc(S, o); const pn = (id: string) => pnameOf(S, id);
   const lines = [(S.meta.trip.name || 'Trip') + ' balances, ' + new Date().toLocaleDateString('en-GB', { day: 'numeric', month: 'short' })];
-  for (const p of S.meta.people) {
-    if (p.id === me) continue;
-    const n = c.net(me, p.id);
-    if (Math.abs(n) < 0.005) { lines.push(`\n${p.name}: settled`); continue; }
-    lines.push(`\n${n > 0 ? p.name + ' owes ' + pn(me) : pn(me) + ' owes ' + p.name} ${fmt(Math.abs(n), D)} (${fmt(Math.abs(c2.net(me, p.id)), o)})`);
-    for (const e of [...S.entries].sort((a, b) => (a.date > b.date ? 1 : -1))) {
-      const sh = shares(S, e, val(S, e)[D]);
-      if (sh[p.id] && e.payer === me) lines.push(`- ${dayLabel(e.date.slice(0, 10))}, ${e.what}: ${fmt(sh[p.id], D)}`);
-      if (sh[me] && e.payer === p.id) lines.push(`- ${dayLabel(e.date.slice(0, 10))}, ${e.what} (paid by ${p.name}): -${fmt(sh[me], D)}`);
-    }
-    for (const x of S.pays) {
-      if ((x.from === p.id && x.to === me) || (x.from === me && x.to === p.id)) lines.push(`- ${dayLabel(x.date.slice(0, 10))}, payment ${x.from === p.id ? 'received' : 'sent'}: ${fmt(x.amt, x.cur)}`);
-    }
+  const plan = settleUp(c.bal);
+  lines.push('', plan.length ? 'Settle up:' : 'Everyone is even.');
+  for (const t of plan) {
+    lines.push(`- ${pn(t.from)} pays ${pn(t.to)} ${fmt(t.amt, D)} (${fmt(conv(S, t.amt, D, o), o)})`);
   }
-  if (c.est) lines.push(`\n(Some amounts converted at 1 USD = ${S.meta.rates.usdBdt} BDT, ${S.meta.rates.usdIdr} IDR)`);
+  lines.push('', 'Paid / share / balance:');
+  for (const p of S.meta.people) {
+    const b = c.bal[p.id] || 0;
+    lines.push(`- ${p.name}${p.id === me ? ' (me)' : ''}: paid ${fmt(c.paid[p.id] || 0, D)}, share ${fmt(c.spent[p.id] || 0, D)}, ${Math.abs(b) < 0.005 ? 'settled' : b > 0 ? 'gets back ' + fmt(b, D) : 'owes ' + fmt(-b, D)}`);
+  }
+  lines.push('', `Trip spend ${fmt(c.total, D)}, ${S.entries.length} expenses`);
+  if (c.est) lines.push(`(Some amounts converted at 1 USD = ${S.meta.rates.usdBdt} BDT, ${S.meta.rates.usdIdr} IDR)`);
   return lines.join('\n');
 }
 

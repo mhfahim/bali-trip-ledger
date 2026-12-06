@@ -1,7 +1,7 @@
 import { route, fail } from '../lib/http.js';
 import { requireUser } from '../lib/auth.js';
 import { db, parseOne } from '../lib/db.js';
-import { loadMeta, loadState, cleanEntry, cleanPay, cleanMeta } from '../lib/state.js';
+import { loadMeta, loadState, cleanEntry, cleanPay, cleanMeta, freezeEveryone } from '../lib/state.js';
 
 // Every change goes through here as a small operation, so two people
 // editing at once never overwrite each other's work.
@@ -42,19 +42,34 @@ export default route({
         }
         case 'pay.del': await r.hdel('pays', String(o.id)); break;
         case 'inbox.set': {
+          if (user.role !== 'owner') fail(403, 'Only the trip owner reviews card notifications');
           if (!['new', 'ignored'].includes(o.status)) fail(400, 'Bad status');
           await setInbox(o.id, { status: o.status, eid: null });
           break;
         }
+        case 'inbox.del': {
+          // Gone for good: remembered so the Gmail sync never brings it back.
+          if (user.role !== 'owner') fail(403, 'Only the trip owner reviews card notifications');
+          const ids = (Array.isArray(o.ids) ? o.ids : [o.id]).map(String).filter((x) => /^[A-Za-z0-9_-]{1,64}$/.test(x)).slice(0, 500);
+          for (const iid of ids) {
+            const it = parseOne(await r.hget('inbox', iid));
+            if (!it || it.status === 'added') continue; // saved expenses keep their source
+            await r.hdel('inbox', iid);
+            await r.hset('inbox_gone', { [iid]: String(Date.now()) });
+          }
+          break;
+        }
         case 'meta.put': {
           if (user.role !== 'owner') fail(403, 'Only the trip owner can change people and rates');
+          const before = meta.people.map((p) => p.id);
           meta = cleanMeta(o.m || {}, meta);
+          if (meta.people.some((p) => !before.includes(p.id))) await freezeEveryone(before);
           await r.set('meta', JSON.stringify(meta));
           break;
         }
         default: fail(400, 'Unknown change');
       }
     }
-    return loadState();
+    return loadState(user);
   },
 });

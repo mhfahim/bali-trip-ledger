@@ -6,7 +6,10 @@ Split card spends on a trip, see who owes whom in BDT or USD, and pull EBL and C
 - **Balances**: what each friend owes you (or you owe them), per person spend, trip total, payments received.
 - **Two currencies**: enter in IDR, USD or BDT; type the exact USD charge (EBL) or BDT charge (City) when the statement arrives. Until then the trip's exchange rates are used and the figure is marked with ≈.
 - **Notifications**: after a one-time Gmail connect, every EBL and City Bank charge shows up by itself (within about 10 minutes) as a notification with the amount, merchant, card and time read from the email. Pick who shares it and press **Accept**, or **Edit** first, or **Dismiss**. The bell shows the count, the open page pops a "Review" alert, and the browser can notify you while the tab is in the background. Only mails from `3Dsecure@ebl-bd.com`, `simple@ebl-bd.com` and `noreply@thecitybank.com` are read; when EBL sends both an OTP mail and an alert for one charge, the duplicate is dismissed automatically.
-- **Logins**: one owner, plus friend logins that can view and add or edit expenses. Passwords are hashed with bcrypt (cost 12), sessions are signed httpOnly cookies, logins are rate limited.
+- **Group**: like Splitwise. The owner sends an invite link from Trip setup; each friend picks their name, makes a login and adds what they paid. Everyone sees the same group balances (paid, share, balance) and a short **Settle up** list with the fewest transfers. Someone who joins later is not put into earlier expenses.
+- **BDT charged**: type the BDT that actually left the account (City app, or your EBL bill) right in the ledger's **BDT charged** column, or in the expense form.
+- **Notifications**: **Delete** removes one for good (for example a card bill payment); the Gmail sync never brings it back.
+- **Logins**: one owner, plus friend logins that can view and add or edit expenses. Card notifications are the owner's only. Passwords are hashed with bcrypt (cost 12), sessions are signed httpOnly cookies, logins are rate limited.
 
 ## Deploy on Vercel
 

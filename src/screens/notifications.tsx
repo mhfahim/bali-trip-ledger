@@ -1,16 +1,16 @@
 import { useState } from 'react';
-import { BellRinging01, CheckCircle, CheckDone01, CreditCard02, Edit03, Inbox01, Link01, XClose } from '@untitledui/icons';
+import { BellRinging01, CheckCircle, CheckDone01, Edit03, Inbox01, Link01, Trash01, XClose } from '@untitledui/icons';
 import { useApp } from '@/app-context';
 import { EmptyState } from '@/components/application/empty-state/empty-state';
-import { Badge } from '@/components/base/badges/badges';
 import { ButtonGroup, ButtonGroupItem } from '@/components/base/button-group/button-group';
 import { Button } from '@/components/base/buttons/button';
 import { Input } from '@/components/base/input/input';
 import { Tag, TagGroup, TagList } from '@/components/base/tags/tags';
-import { FeaturedIcon } from '@/components/foundations/featured-icon/featured-icon';
 import { conv, fmt, matchFor } from '@/lib/money';
 import type { InboxItem } from '@/lib/money';
 import { bankName, convLine, draftFrom, type Quick, when } from '@/lib/view';
+import { ConfirmButton } from '@/ui/confirm-button';
+import { SoftTag } from '@/ui/soft-tag';
 
 type Filter = 'new' | 'added' | 'ignored';
 
@@ -18,7 +18,7 @@ type Filter = 'new' | 'added' | 'ignored';
 const QUICK = new Map<string, Quick>();
 
 export function Notifications() {
-  const { S, isOwner } = useApp();
+  const { S, isOwner, op } = useApp();
   const [f, setF] = useState<Filter>('new');
   const [, bump] = useState(0);
   const canNotify = typeof window !== 'undefined' && 'Notification' in window && Notification.permission === 'default';
@@ -41,7 +41,12 @@ export function Notifications() {
             ? 'Gmail checked ' + new Date(last.at).toLocaleString('en-GB', { day: 'numeric', month: 'short', hour: 'numeric', minute: '2-digit' })
             : isOwner ? 'Gmail not connected yet: Trip setup, Connect Gmail' : 'Gmail not connected yet'}
         </span>
-        {canNotify && (
+        {f === 'ignored' && list.length > 0 && (
+          <ConfirmButton size="sm" color="tertiary-destructive" iconLeading={Trash01} className="sm:ml-auto" onConfirm={() => op([{ t: 'inbox.del', ids: list.map((i) => i.id) }], `Deleted ${list.length} for good`)}>
+            Delete all dismissed
+          </ConfirmButton>
+        )}
+        {canNotify && f !== 'ignored' && (
           <Button size="sm" color="secondary" iconLeading={BellRinging01} className="sm:ml-auto" onClick={async () => { try { await Notification.requestPermission(); } catch { /* ignore */ } bump((n) => n + 1); }}>
             Alert me in this browser
           </Button>
@@ -65,7 +70,7 @@ export function Notifications() {
           {list.map((it) => <ReviewCard key={it.id} it={it} onChange={() => bump((n) => n + 1)} />)}
         </div>
       ) : (
-        <ul className="divide-y divide-secondary overflow-hidden rounded-xl bg-primary shadow-xs ring-1 ring-secondary">
+        <ul className="divide-y divide-secondary overflow-hidden rounded-xl bg-primary ring-1 ring-secondary">
           {list.map((it) => <DoneRow key={it.id} it={it} />)}
         </ul>
       )}
@@ -91,14 +96,15 @@ function ReviewCard({ it, onChange }: { it: InboxItem; onChange: () => void }) {
   };
 
   return (
-    <article aria-label={`Card charge ${it.merchant}`} data-testid={`note-${it.id}`} className="flex flex-col gap-4 rounded-xl bg-primary p-4 shadow-xs ring-1 ring-secondary md:p-5">
+    <article aria-label={`Card charge ${it.merchant}`} data-testid={`note-${it.id}`} className="flex flex-col gap-4 rounded-xl bg-primary p-4 ring-1 ring-secondary md:p-5">
+      <div className="flex flex-wrap items-center gap-2">
+        <SoftTag color="orange" dot>To review</SoftTag>
+        <SoftTag color={it.bank === 'city' ? 'purple' : 'blue'}>{bankName(it)}</SoftTag>
+        {fresh && <SoftTag color="green">New</SoftTag>}
+      </div>
       <div className="flex items-start gap-3">
-        <FeaturedIcon icon={CreditCard02} color="brand" theme="light" size="md" />
         <div className="min-w-0 flex-1">
-          <p className="flex flex-wrap items-center gap-2 text-sm font-semibold text-primary">
-            {bankName(it)}
-            {fresh && <Badge size="sm" color="brand">New</Badge>}
-          </p>
+          <p className="truncate text-md font-semibold text-primary">{it.merchant}</p>
           <p className="text-sm text-tertiary">{when(it)}</p>
           {it.avail ? <p className="text-xs text-quaternary">USD {it.avail} left on card</p> : null}
         </div>
@@ -139,7 +145,7 @@ function ReviewCard({ it, onChange }: { it: InboxItem; onChange: () => void }) {
         </p>
       </div>
 
-      {m && <p className="rounded-lg bg-warning-primary px-3 py-2 text-sm text-warning-primary">You may have typed this already as “{m.what}”.</p>}
+      {m && <p className="rounded-lg bg-utility-yellow-50 px-3 py-2 text-sm text-utility-yellow-700">You may have typed this already as “{m.what}”.</p>}
 
       <div className="flex flex-wrap items-center gap-2">
         <Button size="sm" iconLeading={CheckCircle} isDisabled={!inSplit.length} isLoading={busy} onClick={accept}>Accept</Button>
@@ -149,9 +155,14 @@ function ReviewCard({ it, onChange }: { it: InboxItem; onChange: () => void }) {
             Same as “{m.what.slice(0, 22)}”
           </Button>
         )}
-        <Button size="sm" color="tertiary" iconLeading={XClose} className="ml-auto" onClick={() => op([{ t: 'inbox.set', id: it.id, status: 'ignored' }], 'Dismissed', () => op([{ t: 'inbox.set', id: it.id, status: 'new' }]))}>
-          Dismiss
-        </Button>
+        <span className="ml-auto flex items-center gap-1">
+          <Button size="sm" color="tertiary" iconLeading={XClose} onClick={() => op([{ t: 'inbox.set', id: it.id, status: 'ignored' }], 'Dismissed', () => op([{ t: 'inbox.set', id: it.id, status: 'new' }]))}>
+            Dismiss
+          </Button>
+          <ConfirmButton size="sm" color="tertiary-destructive" iconLeading={Trash01} onConfirm={() => op([{ t: 'inbox.del', id: it.id }], 'Deleted for good')}>
+            Delete
+          </ConfirmButton>
+        </span>
       </div>
     </article>
   );
@@ -164,7 +175,10 @@ function DoneRow({ it }: { it: InboxItem }) {
   return (
     <li className="flex flex-wrap items-center gap-x-4 gap-y-2 px-4 py-3.5">
       <div className="min-w-0 flex-1">
-        <p className="truncate text-sm font-semibold text-primary">{it.merchant}</p>
+        <p className="flex flex-wrap items-center gap-2 text-sm font-semibold text-primary">
+          <span className="truncate">{it.merchant}</span>
+          {it.status === 'ignored' ? <SoftTag dot color="gray">Dismissed</SoftTag> : <SoftTag dot color="green">Accepted</SoftTag>}
+        </p>
         <p className="text-sm text-tertiary">{bankName(it)}, {when(it)}</p>
         {linked && <p className="text-sm text-tertiary">Saved as “{linked.what}”</p>}
         {dup && <p className="text-sm text-tertiary">Dismissed by itself: same charge as the other EBL email</p>}
@@ -174,7 +188,10 @@ function DoneRow({ it }: { it: InboxItem }) {
         <p className="text-xs text-tertiary">{convLine(S, it, D)}</p>
       </div>
       {it.status === 'ignored' ? (
-        <Button size="sm" color="secondary" onClick={() => op([{ t: 'inbox.set', id: it.id, status: 'new' }], 'Moved back to review')}>Move back to review</Button>
+        <span className="flex items-center gap-1">
+          <Button size="sm" color="secondary" onClick={() => op([{ t: 'inbox.set', id: it.id, status: 'new' }], 'Moved back to review')}>Move back to review</Button>
+          <ConfirmButton size="sm" color="tertiary-destructive" iconLeading={Trash01} onConfirm={() => op([{ t: 'inbox.del', id: it.id }], 'Deleted for good')}>Delete</ConfirmButton>
+        </span>
       ) : linked ? (
         <Button size="sm" color="secondary" onClick={() => openEntry(structuredClone(linked))}>Open expense</Button>
       ) : null}

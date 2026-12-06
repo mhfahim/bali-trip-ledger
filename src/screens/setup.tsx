@@ -1,11 +1,10 @@
 import { useEffect, useState } from 'react';
 import type { FormEvent, ReactNode } from 'react';
-import { Copy01, Key01, Lock01, Mail01, Plane, Trash01, UserPlus01, Users01 } from '@untitledui/icons';
+import { Copy01, Key01, Link01, Lock01, Mail01, Plane, Share04, Trash01, UserPlus01, Users01 } from '@untitledui/icons';
 import type { FC } from 'react';
 import { toast } from 'sonner';
 import { useApp } from '@/app-context';
 import { copyText } from '@/lib/copy';
-import { Badge } from '@/components/base/badges/badges';
 import { Button } from '@/components/base/buttons/button';
 import { Input } from '@/components/base/input/input';
 import { NativeSelect } from '@/components/base/select/select-native';
@@ -15,6 +14,8 @@ import { api } from '@/lib/api';
 import { conv, fmt, initials, uid } from '@/lib/money';
 import type { Person, User } from '@/lib/money';
 import { num } from '@/lib/view';
+import { ConfirmButton } from '@/ui/confirm-button';
+import { SoftTag } from '@/ui/soft-tag';
 
 function Card({ icon, title, desc, children, footer, onSubmit, id }: { icon: FC<{ className?: string }>; title: string; desc?: ReactNode; children?: ReactNode; footer?: ReactNode; onSubmit?: (e: FormEvent) => void; id?: string }) {
   const body = (
@@ -30,15 +31,8 @@ function Card({ icon, title, desc, children, footer, onSubmit, id }: { icon: FC<
       {footer && <div className="mt-auto flex flex-wrap items-center justify-end gap-3 border-t border-secondary px-4 py-4 md:px-6">{footer}</div>}
     </>
   );
-  const cls = 'flex flex-col rounded-xl bg-primary shadow-xs ring-1 ring-secondary';
+  const cls = 'flex flex-col rounded-xl bg-primary ring-1 ring-secondary';
   return onSubmit ? <form id={id} className={cls} onSubmit={onSubmit} noValidate>{body}</form> : <section id={id} className={cls}>{body}</section>;
-}
-
-/** A destructive button that needs a second tap within 3 seconds. */
-function ConfirmButton({ children, onConfirm, ...rest }: { children: ReactNode; onConfirm: () => void } & Omit<React.ComponentProps<typeof Button>, 'onClick' | 'children'>) {
-  const [armed, setArmed] = useState(false);
-  useEffect(() => { if (!armed) return; const t = setTimeout(() => setArmed(false), 3000); return () => clearTimeout(t); }, [armed]);
-  return <Button {...(rest as object)} onClick={() => { if (armed) { setArmed(false); onConfirm(); } else setArmed(true); }}>{armed ? 'Tap again to confirm' : children}</Button>;
 }
 
 export function Setup() {
@@ -47,6 +41,7 @@ export function Setup() {
     <div className="grid gap-6 lg:grid-cols-2">
       <TripCard />
       <PeopleCard />
+      {isOwner && <InviteCard />}
       {isOwner && <GmailCard />}
       {isOwner && <LoginsCard />}
       <PasswordCard />
@@ -97,7 +92,7 @@ function PeopleCard() {
     setErr(''); setDraft((d) => d.filter((_, j) => j !== i));
   };
   return (
-    <Card icon={Users01} title="People on the trip" desc="“Everyone” splits always use this list, so adding someone later includes them in those splits."
+    <Card icon={Users01} title="People on the trip" desc="New expenses split between everyone here. Someone added later is not put into earlier expenses; edit an expense to include them."
       footer={isOwner ? <Button size="sm" onClick={async () => { setErr(''); await op([{ t: 'meta.put', m: { people: draft } }], 'People saved'); }}>Save people</Button> : undefined}>
       <ul className="flex flex-col gap-3">
         {draft.map((p, i) => (
@@ -115,6 +110,39 @@ function PeopleCard() {
         </div>
       )}
       {err && <p role="alert" className="text-sm text-error-primary">{err}</p>}
+    </Card>
+  );
+}
+
+function InviteCard() {
+  const { S } = useApp();
+  const [code, setCode] = useState<string | null | undefined>(undefined);
+  const [busy, setBusy] = useState(false);
+  useEffect(() => { api('invite').then((r) => setCode(r.code)).catch(() => setCode(null)); }, []);
+  const link = code ? `${location.origin}/#join=${code}` : '';
+  const make = async () => { setBusy(true); try { setCode((await api('invite', {})).code); } catch (x) { toast.error((x as Error).message); } setBusy(false); };
+  const stop = async () => { try { setCode((await api('invite', {}, 'DELETE')).code); toast.success('Invite link stopped'); } catch (x) { toast.error((x as Error).message); } };
+  const share = async () => {
+    const text = `Join our ${S.meta.trip.name || 'trip'} ledger and add what you pay:`;
+    if (navigator.share) { try { await navigator.share({ title: 'Trip ledger', text, url: link }); return; } catch { /* cancelled */ } }
+    copyText(link);
+  };
+  const joined = new Set((S.members || []).map((m) => m.pid).filter(Boolean));
+  const waiting = S.meta.people.filter((p) => !joined.has(p.id));
+  return (
+    <Card icon={Link01} title="Invite friends" desc="Send this link to the group. Each friend picks their name, makes their own login, and adds what they paid. Balances update for everyone."
+      footer={code ? (
+        <>
+          <ConfirmButton size="sm" color="tertiary-destructive" onConfirm={stop}>Stop this link</ConfirmButton>
+          <span className="flex-1" />
+          <Button size="sm" color="secondary" iconLeading={Copy01} onClick={() => copyText(link)}>Copy link</Button>
+          <Button size="sm" iconLeading={Share04} onClick={share}>Share</Button>
+        </>
+      ) : <Button size="sm" iconLeading={Link01} isLoading={busy || code === undefined} onClick={make}>Create invite link</Button>}>
+      {code && <Input aria-label="Invite link" value={link} isReadOnly size="sm" data-testid="invite-link" />}
+      <div className="flex flex-wrap items-center gap-2 text-sm text-tertiary">
+        {waiting.length ? <>No login yet: {waiting.map((p) => <SoftTag key={p.id} color="orange">{p.name}</SoftTag>)}</> : <SoftTag dot color="green">Everyone on the list has a login</SoftTag>}
+      </div>
     </Card>
   );
 }
@@ -143,8 +171,8 @@ function GmailCard() {
           : <Button size="sm" iconLeading={Key01} isLoading={busy} onClick={make}>Create the Gmail script</Button>}>
       <div className="flex items-center gap-2 text-sm">
         {last
-          ? <><Badge size="sm" color="success">Connected</Badge><span className="text-tertiary">Last check {new Date(last.at).toLocaleString()}, {last.added} new</span></>
-          : <Badge size="sm" color="gray">Not connected yet</Badge>}
+          ? <><SoftTag dot color="green">Connected</SoftTag><span className="text-tertiary">Last check {new Date(last.at).toLocaleString()}, {last.added} new</span></>
+          : <SoftTag dot color="gray">Not connected yet</SoftTag>}
       </div>
       {key && tpl && (
         <>
@@ -205,7 +233,7 @@ function LoginsCard() {
             <li key={x.username} className="flex flex-wrap items-center gap-3 px-3 py-3">
               <Avatar size="sm" initials={initials(x.name)} />
               <div className="min-w-0 flex-1">
-                <p className="flex items-center gap-2 text-sm font-semibold text-primary">{x.name}{x.role === 'owner' && <Badge size="sm" color="brand">Owner</Badge>}</p>
+                <p className="flex items-center gap-2 text-sm font-semibold text-primary">{x.name}{x.role === 'owner' && <SoftTag color="blue">Owner</SoftTag>}</p>
                 <p className="text-sm text-tertiary">{x.username}</p>
               </div>
               {x.role === 'owner' ? (

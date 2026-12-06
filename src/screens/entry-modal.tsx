@@ -17,7 +17,7 @@ const str = (n: number | null | undefined) => (n === null || n === undefined || 
 export function EntryModal({ init, fromMail, onClose }: { init?: Partial<Entry>; fromMail?: boolean; onClose: () => void }) {
   const { S, D, P, op, youName, pname } = useApp();
   const isNew = !init?.id || !S.entries.some((x) => x.id === init.id);
-  const base: Entry = { id: uid(), what: '', date: nowLocal(), amt: NaN, cur: 'IDR', card: 'ebl', chUSD: null, chBDT: null, payer: P, split: { mode: 'all', ids: [] }, custom: null, note: '', src: null };
+  const base: Entry = { id: uid(), what: '', date: nowLocal(), amt: NaN, cur: 'IDR', card: P === 'me' ? 'ebl' : 'other', chUSD: null, chBDT: null, payer: P, split: { mode: 'all', ids: [] }, custom: null, note: '', src: null };
   const x: Entry = { ...base, ...(init || {}) } as Entry;
   const people = S.meta.people;
 
@@ -39,7 +39,7 @@ export function EntryModal({ init, fromMail, onClose }: { init?: Partial<Entry>;
 
   const all = people.map((p) => p.id);
   const ps = mode === 'only' ? all.filter((i) => ids.includes(i)) : mode === 'except' ? all.filter((i) => !ids.includes(i)) : all;
-  const showUSD = card !== 'city'; const showBDT = card !== 'ebl';
+  const showUSD = card === 'ebl' || card === 'other'; const showBDT = true;
   const a = num(amt);
   const draft = {
     amt: a, cur, chUSD: showUSD ? num(chUSD) || null : null, chBDT: showBDT ? num(chBDT) || null : null,
@@ -108,7 +108,7 @@ export function EntryModal({ init, fromMail, onClose }: { init?: Partial<Entry>;
           label="Paid with" value={card} onChange={(e) => setCard(e.target.value as Card)}
           options={[
             { label: 'EBL card (bills USD)', value: 'ebl' }, { label: 'City Amex (bills BDT)', value: 'city' },
-            { label: 'Cash', value: 'cash' }, { label: 'Other', value: 'other' },
+            { label: 'Cash', value: 'cash' }, { label: 'Other card or app', value: 'other' },
           ]}
         />
       </div>
@@ -118,8 +118,8 @@ export function EntryModal({ init, fromMail, onClose }: { init?: Partial<Entry>;
       </div>
       {(showUSD || showBDT) && (
         <div className="grid gap-4 sm:grid-cols-2">
-          {showUSD && <Input label="Exact charge in USD" hint="From the EBL alert, optional" inputMode="decimal" value={chUSD} onChange={setChUSD} />}
-          {showBDT && <Input label="Exact charge in BDT" hint="From the City statement, optional" inputMode="decimal" value={chBDT} onChange={setChBDT} />}
+          {showUSD && <Input label="USD charged" hint="From the EBL alert, optional" inputMode="decimal" value={chUSD} onChange={setChUSD} />}
+          {showBDT && <Input label="BDT charged" hint={card === 'city' ? 'As shown in the City app, optional' : card === 'ebl' ? 'From your EBL bill, optional' : 'Optional'} inputMode="decimal" value={chBDT} onChange={setChBDT} />}
         </div>
       )}
       <NativeSelect label="Paid by" value={payer} onChange={(e) => setPayer(e.target.value)} options={people.map((p) => ({ label: youName(p.id), value: p.id }))} />
@@ -158,6 +158,12 @@ export function EntryModal({ init, fromMail, onClose }: { init?: Partial<Entry>;
 
       {preview && <p className="rounded-lg bg-secondary px-3 py-2 text-sm text-secondary" data-testid="split-preview">{preview}</p>}
       <Input label="Note" hint="Optional" value={note} onChange={setNote} maxLength={300} />
+      {!isNew && x.by && (
+        <p className="text-xs text-quaternary">
+          Added by {S.members?.find((m) => m.username === x.by)?.name || x.by}
+          {x.editedBy && x.editedBy !== x.by ? `, last changed by ${S.members?.find((m) => m.username === x.editedBy)?.name || x.editedBy}` : ''}
+        </p>
+      )}
       {err && <p role="alert" className="text-sm text-error-primary">{err}</p>}
     </FormModal>
   );

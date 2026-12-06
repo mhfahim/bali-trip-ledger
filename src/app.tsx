@@ -1,21 +1,22 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { Toaster, toast } from 'sonner';
-import { Bell01, Copy01, LogOut01, Plane, Plus, Wallet02 } from '@untitledui/icons';
+import { BankNote01, Bell01, Copy01, LogOut01, Plane, Plus } from '@untitledui/icons';
 import type { Key } from 'react-aria-components';
 import { Ctx, useApp, type AppCtx, type Op } from '@/app-context';
 import { Avatar } from '@/components/base/avatar/avatar';
-import { Badge } from '@/components/base/badges/badges';
 import { ButtonGroup, ButtonGroupItem } from '@/components/base/button-group/button-group';
 import { Button } from '@/components/base/buttons/button';
 import { Tab, TabList, TabPanel, Tabs } from '@/components/application/tabs/tabs';
 import { FeaturedIcon } from '@/components/foundations/featured-icon/featured-icon';
 import { LoadingIndicator } from '@/components/application/loading-indicator/loading-indicator';
 import { api, ApiError } from '@/lib/api';
-import { calc, emptyState, fmt, initials, otherCur } from '@/lib/money';
+import { calc, emptyState, fmt, initials, nowLocal, otherCur, settleUp } from '@/lib/money';
+import { SoftTag } from '@/ui/soft-tag';
 import type { Entry, InboxItem, Pay, Shown, State, User } from '@/lib/money';
 import { pnameOf, summary } from '@/lib/view';
 import { copyText } from '@/lib/copy';
 import { AuthScreen } from '@/screens/auth';
+import { JoinScreen } from '@/screens/join';
 import { EntryModal } from '@/screens/entry-modal';
 import { Ledger } from '@/screens/ledger';
 import { Notifications } from '@/screens/notifications';
@@ -34,8 +35,11 @@ const store = {
   set: (k: string, v: string) => { try { localStorage.setItem(k, v); } catch { /* private mode */ } },
 };
 
+const joinCode = () => { const m = location.hash.match(/^#join=([A-Za-z0-9_-]{10,80})$/); return m ? m[1] : null; };
+
 export function App() {
   const [boot, setBoot] = useState<{ user: User | null; setup: boolean; error?: string } | null>(null);
+  const [join, setJoin] = useState(joinCode);
 
   useEffect(() => {
     api('session')
@@ -47,6 +51,8 @@ export function App() {
     <>
       {!boot ? (
         <div className="flex min-h-dvh items-center justify-center"><LoadingIndicator type="line-simple" size="md" label="Loading" /></div>
+      ) : join && !boot.user ? (
+        <JoinScreen code={join} onEnter={(u) => { setJoin(null); setBoot({ user: u, setup: false }); }} onLogin={() => { history.replaceState(null, '', location.pathname); setJoin(null); }} />
       ) : boot.user ? (
         <Shell me={boot.user} onLogout={() => setBoot({ user: null, setup: false })} />
       ) : (
@@ -166,7 +172,7 @@ function Shell({ me, onLogout }: { me: User; onLogout: () => void }) {
         <Header tripName={tripName} newCount={newCount} onBell={() => goto('notifications')} onLogout={() => logout()} />
         <Balances />
         <main className="mx-auto max-w-6xl px-4 pb-16 md:px-8">
-          <Tabs selectedKey={view} onSelectionChange={(k: Key) => goto(k as View)}>
+          <Tabs selectedKey={!isOwner && view === 'notifications' ? 'ledger' : view} onSelectionChange={(k: Key) => goto(k as View)}>
             <TabList
               type="underline"
               size="md"
@@ -174,8 +180,8 @@ function Shell({ me, onLogout }: { me: User; onLogout: () => void }) {
               className="mt-6 overflow-x-auto scrollbar-hide"
               items={[
                 { id: 'ledger', label: 'Ledger' },
-                { id: 'notifications', label: 'Notifications', badge: newCount || undefined },
-                { id: 'setup', label: 'Trip setup' },
+                ...(isOwner ? [{ id: 'notifications', label: 'Notifications', badge: newCount || undefined }] : []),
+                { id: 'setup', label: isOwner ? 'Trip setup' : 'Group' },
               ]}
             >
               {(item) => <Tab {...item} />}
@@ -183,9 +189,11 @@ function Shell({ me, onLogout }: { me: User; onLogout: () => void }) {
             <TabPanel id="ledger" className="pt-6">
               {loaded ? <Ledger pf={pf} setPf={setPf} /> : <Loading />}
             </TabPanel>
-            <TabPanel id="notifications" className="pt-6">
-              {loaded ? <Notifications /> : <Loading />}
-            </TabPanel>
+            {isOwner && (
+              <TabPanel id="notifications" className="pt-6">
+                {loaded ? <Notifications /> : <Loading />}
+              </TabPanel>
+            )}
             <TabPanel id="setup" className="pt-6">
               {loaded ? <Setup /> : <Loading />}
             </TabPanel>
@@ -217,12 +225,12 @@ function Header({ tripName, newCount, onBell, onLogout }: { tripName: string; ne
           <ButtonGroupItem id="BDT">BDT</ButtonGroupItem>
           <ButtonGroupItem id="USD">USD</ButtonGroupItem>
         </ButtonGroup>
-        <div className="relative">
+        {isOwner && <div className="relative">
           <Button color="tertiary" size="sm" iconLeading={Bell01} aria-label={newCount ? `${newCount} card charges to review` : 'Notifications'} onClick={onBell} />
           {newCount > 0 && (
             <span className="pointer-events-none absolute -top-1 -right-1 flex min-w-5 items-center justify-center rounded-full bg-error-solid px-1.5 text-xs font-semibold text-white">{newCount}</span>
           )}
-        </div>
+        </div>}
         <Button size="sm" iconLeading={Plus} onClick={() => openEntry()} className="max-sm:hidden">Add expense</Button>
         <Button size="sm" iconLeading={Plus} onClick={() => openEntry()} aria-label="Add expense" className="sm:hidden" />
         <Button color="tertiary" size="sm" iconLeading={LogOut01} aria-label="Log out" onClick={onLogout} />
@@ -233,100 +241,112 @@ function Header({ tripName, newCount, onBell, onLogout }: { tripName: string; ne
 
 
 function Balances() {
-  const { S, D, P, pname, openPay, showPerson } = useApp();
+  const { S, D, P, pname, youName, openPay, showPerson } = useApp();
   const o = otherCur(D);
   const c = calc(S, D); const c2 = calc(S, o);
-  let owed = 0; let owe = 0;
-  const friends = S.meta.people.filter((p) => p.id !== P).map((p) => {
-    const n = c.net(P, p.id); const n2 = c2.net(P, p.id);
-    if (n > 0.005) owed += n; else owe -= n;
-    return { p, n, n2 };
-  });
-  const youAreOwed = owed >= owe;
+  const mine = c.bal[P] || 0;
+  const plan = settleUp(c.bal);
   const est = c.est ? '≈ ' : '';
+  const people = S.meta.people;
+  const stat = (label: string, v: number) => (
+    <div className="min-w-0 px-4 first:pl-0">
+      <p className="text-xs text-tertiary">{label}</p>
+      <p className="mt-0.5 truncate text-md font-semibold text-primary tabular-nums">{fmt(v, D)}</p>
+    </div>
+  );
 
   return (
-    <section className="border-b border-secondary bg-secondary">
-      <div className="mx-auto grid max-w-6xl gap-6 px-4 py-6 md:px-8 md:py-8 lg:grid-cols-[minmax(0,5fr)_minmax(0,7fr)]">
-        <div className="flex flex-col gap-4 rounded-2xl bg-brand-section p-5 text-primary_on-brand shadow-lg md:p-6">
-          <div className="flex items-center gap-2 text-sm font-medium text-tertiary_on-brand">
-            <Wallet02 className="size-4" aria-hidden />
-            {youAreOwed ? 'Friends owe you' : 'You owe friends'}
+    <section className="mx-auto grid max-w-6xl gap-4 px-4 pt-6 md:px-8 lg:grid-cols-[minmax(0,5fr)_minmax(0,7fr)]">
+      <div className="flex flex-col gap-4">
+        <div className="flex flex-col gap-4 rounded-xl bg-primary p-5 ring-1 ring-secondary">
+          <div className="flex items-center justify-between gap-3">
+            <p className="text-sm font-medium text-tertiary">Your balance</p>
+            {Math.abs(mine) < 0.005 ? <SoftTag dot color="gray">Settled</SoftTag>
+              : mine > 0 ? <SoftTag dot color="green">You get back</SoftTag> : <SoftTag dot color="orange">You owe</SoftTag>}
           </div>
-          <p className="text-display-md font-semibold tracking-tight text-primary_on-brand tabular-nums" data-testid="owed-total">
-            {est}{fmt(Math.max(owed, owe), D)}
-          </p>
-          <p className="text-sm text-tertiary_on-brand">
-            {youAreOwed && owe > 0.005 && <>You owe <b className="text-primary_on-brand">{fmt(owe, D)}</b>, </>}
-            {!youAreOwed && owed > 0.005 && <>Friends owe you <b className="text-primary_on-brand">{fmt(owed, D)}</b>, </>}
-            trip spend <b className="text-primary_on-brand">{fmt(c.total, D)}</b>, your share <b className="text-primary_on-brand">{fmt(c.spent[P] || 0, D)}</b>
-          </p>
-          <div className="mt-auto flex flex-wrap gap-2 pt-2">
+          <div>
+            <p className="text-display-sm font-semibold tracking-tight text-primary tabular-nums" data-testid="owed-total">{est}{fmt(Math.abs(mine), D)}</p>
+            <p className="text-sm text-tertiary tabular-nums">{fmt(Math.abs(c2.bal[P] || 0), o)}</p>
+          </div>
+          <div className="grid grid-cols-3 divide-x divide-secondary border-t border-secondary pt-4">
+            {stat('Trip spend', c.total)}
+            {stat('You paid', c.paid[P] || 0)}
+            {stat('Your share', c.spent[P] || 0)}
+          </div>
+          <div className="flex flex-wrap gap-2">
             <Button color="secondary" size="sm" iconLeading={Copy01} onClick={() => copyText(summary(S, D, P))}>Copy summary</Button>
-            <Button color="secondary" size="sm" onClick={() => openPay()}>Record a payment</Button>
+            <Button color="secondary" size="sm" iconLeading={BankNote01} onClick={() => openPay()}>Record a payment</Button>
           </div>
-          {c.est && <p className="text-xs text-tertiary_on-brand">≈ Some amounts use the exchange rates in Trip setup until you type the exact card charge.</p>}
+          {c.est && <p className="text-xs text-quaternary">≈ Some amounts use the exchange rates in Trip setup until the exact BDT or USD charge is typed in.</p>}
         </div>
 
-        <ul className="grid content-start gap-3 sm:grid-cols-2">
-          {friends.length === 0 && (
-            <li className="rounded-xl bg-primary p-4 text-sm text-tertiary ring-1 ring-secondary">Add your friends in Trip setup.</li>
+        <div className="rounded-xl bg-primary ring-1 ring-secondary" data-testid="settle-up">
+          <div className="flex items-center justify-between border-b border-secondary px-5 py-3">
+            <p className="text-sm font-semibold text-primary">Settle up</p>
+            <p className="text-xs text-tertiary">{plan.length ? `${plan.length} ${plan.length === 1 ? 'transfer' : 'transfers'} settles everyone` : ''}</p>
+          </div>
+          {plan.length === 0 ? (
+            <p className="px-5 py-4 text-sm text-tertiary">Everyone is even.</p>
+          ) : (
+            <ul className="divide-y divide-secondary">
+              {plan.map((t) => {
+                const me = t.from === P || t.to === P;
+                return (
+                  <li key={t.from + t.to} className={cx('flex items-center gap-3 px-5 py-3', me && 'bg-secondary')}>
+                    <span className="min-w-0 flex-1 text-sm text-secondary">
+                      <b className="font-semibold text-primary">{youName(t.from)}</b> {t.from === P ? 'pay' : 'pays'} <b className="font-semibold text-primary">{t.to === P ? 'you' : pname(t.to)}</b>
+                    </span>
+                    <span className="text-sm font-semibold text-primary tabular-nums">{fmt(t.amt, D)}</span>
+                    <Button size="xs" color="secondary" onClick={() => openPay({ id: '', from: t.from, to: t.to, amt: Math.round(t.amt * 100) / 100, cur: D, date: nowLocal(), note: '' })}>Record</Button>
+                  </li>
+                );
+              })}
+            </ul>
           )}
-          {friends.map(({ p, n, n2 }) => {
-            const settled = Math.abs(n) < 0.005;
-            return (
-              <li key={p.id}>
-                <PersonCard
-                  name={p.name}
-                  sub={`spent ${fmt(c.spent[p.id] || 0, D)}`}
-                  amount={settled ? '' : fmt(Math.abs(n), D)}
-                  amount2={settled ? '' : fmt(Math.abs(n2), o)}
-                  badge={settled ? <Badge size="sm" color="gray">Settled</Badge> : n > 0 ? <Badge size="sm" color="success">Owes you</Badge> : <Badge size="sm" color="warning">You owe</Badge>}
-                  onPress={() => showPerson(p.id)}
-                />
-              </li>
-            );
-          })}
-          <li>
-            <PersonCard
-              name={pname(P)}
-              sub="your own share of spending"
-              amount={fmt(c.spent[P] || 0, D)}
-              amount2={fmt(calc(S, o).spent[P] || 0, o)}
-              badge={<Badge size="sm" color="brand">You</Badge>}
-              onPress={() => showPerson(P)}
-              muted
-            />
-          </li>
-        </ul>
+        </div>
+      </div>
+
+      <div className="overflow-hidden rounded-xl bg-primary ring-1 ring-secondary" data-testid="group">
+        <div className="flex items-center justify-between border-b border-secondary px-5 py-3">
+          <p className="text-sm font-semibold text-primary">Group balances</p>
+          <p className="text-xs text-tertiary">{people.length} people, the same for everyone</p>
+        </div>
+        <table className="w-full text-sm">
+          <thead>
+            <tr className="border-b border-secondary text-left text-xs text-tertiary">
+              <th className="px-5 py-2 font-medium">Person</th>
+              <th className="px-3 py-2 text-right font-medium max-sm:hidden">Paid</th>
+              <th className="px-3 py-2 text-right font-medium">Share</th>
+              <th className="px-5 py-2 text-right font-medium">Balance</th>
+            </tr>
+          </thead>
+          <tbody className="divide-y divide-secondary">
+            {people.length <= 1 && (
+              <tr><td colSpan={4} className="px-5 py-4 text-tertiary">Add your friends in Trip setup, or send them the invite link.</td></tr>
+            )}
+            {people.map((p) => {
+              const b = c.bal[p.id] || 0;
+              return (
+                <tr key={p.id} className="cursor-pointer transition duration-100 hover:bg-primary_hover" onClick={() => showPerson(p.id)} data-person={p.name}>
+                  <td className="px-5 py-3">
+                    <button type="button" className="flex items-center gap-2.5 text-left outline-focus-ring focus-visible:outline-2" onClick={(e) => { e.stopPropagation(); showPerson(p.id); }}>
+                      <Avatar size="xs" initials={initials(p.name)} />
+                      <span className="font-medium text-primary">{p.name}</span>
+                      {p.id === P && <span className="text-xs text-quaternary">you</span>}
+                    </button>
+                  </td>
+                  <td className="px-3 py-3 text-right text-secondary tabular-nums max-sm:hidden">{fmt(c.paid[p.id] || 0, D)}</td>
+                  <td className="px-3 py-3 text-right text-secondary tabular-nums">{fmt(c.spent[p.id] || 0, D)}</td>
+                  <td className="px-5 py-3 text-right">
+                    {Math.abs(b) < 0.005 ? <SoftTag color="gray">settled</SoftTag>
+                      : b > 0 ? <SoftTag color="green">gets {fmt(b, D)}</SoftTag> : <SoftTag color="orange">owes {fmt(-b, D)}</SoftTag>}
+                  </td>
+                </tr>
+              );
+            })}
+          </tbody>
+        </table>
       </div>
     </section>
-  );
-}
-
-function PersonCard({ name, sub, amount, amount2, badge, onPress, muted }: { name: string; sub: string; amount: string; amount2: string; badge: React.ReactNode; onPress: () => void; muted?: boolean }) {
-  return (
-    <button
-      type="button"
-      onClick={onPress}
-      data-person={name}
-      className={cx(
-        'flex w-full items-center gap-3 rounded-xl bg-primary p-4 text-left shadow-xs ring-1 ring-secondary transition duration-100 ease-linear ring-inset outline-focus-ring hover:bg-primary_hover focus-visible:outline-2 focus-visible:outline-offset-2',
-        muted && 'bg-primary/70',
-      )}
-    >
-      <Avatar size="md" initials={initials(name)} />
-      <span className="min-w-0 flex-1">
-        <span className="flex items-center gap-2">
-          <span className="truncate text-sm font-semibold text-primary">{name}</span>
-          {badge}
-        </span>
-        <span className="block truncate text-sm text-tertiary">{sub}</span>
-      </span>
-      <span className="text-right tabular-nums">
-        <span className="block text-md font-semibold text-primary">{amount}</span>
-        <span className="block text-xs text-tertiary">{amount2}</span>
-      </span>
-    </button>
   );
 }

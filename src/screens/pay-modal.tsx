@@ -12,7 +12,7 @@ import { FormModal } from './modal-shell';
 
 export function PayModal({ init, withPerson, onClose }: { init?: Pay; withPerson?: string; onClose: () => void }) {
   const { S, D, P, op, youName } = useApp();
-  const isNew = !init;
+  const isNew = !init?.id || !S.pays.some((z) => z.id === init.id);
   const people = S.meta.people;
 
   // A new payment with a person in mind starts from what is owed between you two.
@@ -37,7 +37,7 @@ export function PayModal({ init, withPerson, onClose }: { init?: Pay; withPerson
 
   const save = async (ev: FormEvent) => {
     ev.preventDefault(); if (busy) return;
-    const p: Pay = { id: init?.id ?? uid(), from, to, amt: num(amt), cur, date: date.slice(0, 16), note: note.trim() };
+    const p: Pay = { id: init?.id || uid(), from, to, amt: num(amt), cur, date: date.slice(0, 16), note: note.trim() };
     if (p.from === p.to) return setErr('Pick two different people.');
     if (!(p.amt > 0)) return setErr('Enter the amount.');
     setBusy(true);
