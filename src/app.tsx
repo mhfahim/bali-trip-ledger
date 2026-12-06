@@ -227,7 +227,7 @@ function MobileNav({ view, newCount, onGo }: { view: View; newCount: number; onG
   ];
   return (
     <nav aria-label="Sections" className="pointer-events-none fixed inset-x-0 bottom-0 z-40 flex justify-center px-4 pb-[max(14px,env(safe-area-inset-bottom))] sm:hidden">
-      <div className="pointer-events-auto flex items-center gap-2 rounded-full border border-secondary bg-primary_alt/95 p-1.5 shadow-lg backdrop-blur-md">
+      <div className="pointer-events-auto flex items-center gap-2 rounded-full border border-primary bg-primary/95 p-1.5 shadow-xl backdrop-blur-md dark:bg-tertiary/95">
         {items.map((it) => {
           const on = view === it.id;
           return (
@@ -237,7 +237,7 @@ function MobileNav({ view, newCount, onGo }: { view: View; newCount: number; onG
               onClick={() => { onGo(it.id); window.scrollTo({ top: 0, behavior: 'smooth' }); }}
               className={cx(
                 'relative flex size-12 items-center justify-center rounded-full outline-focus-ring transition duration-100 focus-visible:outline-2',
-                on ? 'bg-secondary ring-1 ring-secondary ring-inset' : 'active:bg-primary_hover',
+                on ? 'bg-tertiary dark:bg-quaternary' : 'active:bg-primary_hover dark:active:bg-quaternary',
               )}
             >
               <it.icon aria-hidden className={cx('size-6', on ? 'text-fg-brand-primary' : 'text-fg-quaternary')} />
