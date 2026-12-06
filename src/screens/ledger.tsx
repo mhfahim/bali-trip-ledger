@@ -7,7 +7,7 @@ import { Avatar } from '@/components/base/avatar/avatar';
 import { Button } from '@/components/base/buttons/button';
 import { Input } from '@/components/base/input/input';
 import { NativeSelect } from '@/components/base/select/select-native';
-import { CARD_LABEL, conv, dayLabel, exact, fmt, initials, otherCur, parts, shares, timeLabel, val } from '@/lib/money';
+import { CARD_LABEL, conv, dayLabel, eblUsdFromBalance, exact, fmt, initials, otherCur, parts, shares, timeLabel, val } from '@/lib/money';
 import type { Entry, Pay } from '@/lib/money';
 import { num } from '@/lib/view';
 import { CARD_TINT, SoftTag } from '@/ui/soft-tag';
@@ -19,7 +19,7 @@ type Item = { k: 'e'; d: string; e: Entry } | { k: 'p'; d: string; p: Pay };
 const COLS = 'md:grid md:grid-cols-[4.5rem_minmax(0,2.4fr)_minmax(0,1fr)_minmax(0,1.3fr)_5.5rem_7.5rem_9rem] md:items-center md:gap-x-3';
 
 export function Ledger({ pf: pfIn, setPf }: { pf: string; setPf: (v: string) => void }) {
-  const { S, D, pname, youName, openEntry } = useApp();
+  const { S, D, pname, youName, openEntry, op, isOwner } = useApp();
   const [q, setQ] = useState('');
   const pf = S.meta.people.some((p) => p.id === pfIn) ? pfIn : '';
 
@@ -43,7 +43,18 @@ export function Ledger({ pf: pfIn, setPf }: { pf: string; setPf: (v: string) => 
     g.items.push(it);
     if (it.k === 'e') { const v = val(S, it.e)[D]; g.total += pf ? shares(S, it.e, v)[pf] || 0 : v; }
   }
-  const missing = S.entries.filter((e) => e.cur !== 'BDT' && !e.chBDT).length;
+  const missing = S.entries.filter((e) => !val(S, e).xBDT).length;
+  // Saved EBL expenses whose exact USD can be read off the card balance.
+  const fromBal = eblUsdFromBalance(S);
+  const fillable = S.entries.filter((e) => e.card === 'ebl' && !e.chUSD && e.src && fromBal.has(e.src));
+  const fill = () => {
+    const batch = fillable.slice(0, 50); // the server takes 50 changes at a time
+    return op(
+      batch.map((e) => ({ t: 'entry.put', e: { ...e, chUSD: fromBal.get(e.src as string)!.usd } })),
+      `Exact USD added to ${batch.length} EBL ${batch.length === 1 ? 'expense' : 'expenses'}`,
+      () => op(batch.map((e) => ({ t: 'entry.put', e })), 'Undone'),
+    );
+  };
 
   return (
     <div className="flex flex-col gap-5" id="ledger-top">
@@ -57,7 +68,12 @@ export function Ledger({ pf: pfIn, setPf }: { pf: string; setPf: (v: string) => 
           onChange={(e) => setPf(e.target.value)}
           options={[{ label: 'Everyone', value: '' }, ...S.meta.people.map((p) => ({ label: `Only ${youName(p.id)}`, value: p.id }))]}
         />
-        {missing > 0 && <span className="text-sm text-tertiary sm:ml-auto">{missing} without a BDT charge yet</span>}
+        <span className="flex flex-wrap items-center gap-3 sm:ml-auto">
+          {isOwner && fillable.length > 0 && (
+            <Button size="sm" color="secondary" onClick={fill}>Fill exact USD from EBL alerts ({fillable.length})</Button>
+          )}
+          {missing > 0 && <span className="text-sm text-tertiary">{missing} without an exact BDT yet</span>}
+        </span>
       </div>
 
       {!list.length ? (
@@ -192,6 +208,15 @@ function BdtCell({ e }: { e: Entry }) {
         <Button size="xs" color="secondary" iconLeading={Check} aria-label="Save BDT" isLoading={busy} onClick={save} />
         <Button size="xs" color="tertiary" iconLeading={XClose} aria-label="Cancel" onClick={() => setEditing(false)} />
       </span>
+    );
+  }
+  const viaRate = !e.chBDT ? val(S, e).viaRate : undefined;
+  if (viaRate) {
+    return (
+      <button type="button" onClick={() => { setV(''); setEditing(true); }} className="flex flex-col items-end rounded-md px-1.5 py-0.5 text-right outline-focus-ring hover:bg-primary_hover focus-visible:outline-2" aria-label={`Change BDT charged for ${e.what}`}>
+        <span className="text-sm font-medium text-primary tabular-nums">{fmt(est, 'BDT')}</span>
+        <span className="text-xs text-tertiary tabular-nums">{fmt(e.chUSD as number, 'USD')} × {viaRate}</span>
+      </button>
     );
   }
   if (e.chBDT) {

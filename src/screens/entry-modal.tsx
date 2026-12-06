@@ -7,7 +7,7 @@ import { Button } from '@/components/base/buttons/button';
 import { Input } from '@/components/base/input/input';
 import { NativeSelect } from '@/components/base/select/select-native';
 import { Tag, TagGroup, TagList } from '@/components/base/tags/tags';
-import { fmt, nowLocal, otherCur, shares, uid, val } from '@/lib/money';
+import { eblUsdFromBalance, fmt, nowLocal, otherCur, shares, uid, val } from '@/lib/money';
 import type { Card, Cur, Entry, SplitMode } from '@/lib/money';
 import { num } from '@/lib/view';
 import { FormModal } from './modal-shell';
@@ -35,6 +35,9 @@ export function EntryModal({ init, fromMail, onClose }: { init?: Partial<Entry>;
   const [custom, setCustom] = useState<Record<string, string>>(Object.fromEntries(Object.entries(x.custom || {}).map(([k, v]) => [k, String(v)])));
   const [note, setNote] = useState(x.note || '');
   const [err, setErr] = useState('');
+  const fromBal = x.src && card === 'ebl' ? eblUsdFromBalance(S).get(x.src) : undefined;
+  const ebl = S.meta.rates.eblBdt;
+  const bdtFromRate = card === 'ebl' && ebl && num(chUSD) > 0 ? Math.round(num(chUSD) * ebl * 100) / 100 : null;
   const [busy, setBusy] = useState(false);
 
   const all = people.map((p) => p.id);
@@ -42,7 +45,7 @@ export function EntryModal({ init, fromMail, onClose }: { init?: Partial<Entry>;
   const showUSD = card === 'ebl' || card === 'other'; const showBDT = true;
   const a = num(amt);
   const draft = {
-    amt: a, cur, chUSD: showUSD ? num(chUSD) || null : null, chBDT: showBDT ? num(chBDT) || null : null,
+    amt: a, cur, card, chUSD: showUSD ? num(chUSD) || null : null, chBDT: showBDT ? num(chBDT) || null : null,
     split: { mode, ids }, custom: cu ? Object.fromEntries(ps.map((p) => [p, num(custom[p] || '') || 0])) : null,
   };
 
@@ -118,8 +121,16 @@ export function EntryModal({ init, fromMail, onClose }: { init?: Partial<Entry>;
       </div>
       {(showUSD || showBDT) && (
         <div className="grid gap-4 sm:grid-cols-2">
-          {showUSD && <Input label="USD charged" hint="From the EBL alert, optional" inputMode="decimal" value={chUSD} onChange={setChUSD} />}
-          {showBDT && <Input label="BDT charged" hint={card === 'city' ? 'As shown in the City app, optional' : card === 'ebl' ? 'From your EBL bill, optional' : 'Optional'} inputMode="decimal" value={chBDT} onChange={setChBDT} />}
+          {showUSD && (
+            <Input label="USD charged" inputMode="decimal" value={chUSD} onChange={setChUSD}
+              hint={fromBal && !chUSD ? (
+                <span>Card balance dropped by {fmt(fromBal.usd, 'USD')}. <button type="button" className="font-semibold text-brand-secondary underline" onClick={() => setChUSD(String(fromBal.usd))}>Use it</button></span>
+              ) : 'From the EBL alert, optional'} />
+          )}
+          {showBDT && (
+            <Input label="BDT charged" inputMode="decimal" value={chBDT} onChange={setChBDT} placeholder={bdtFromRate ? String(bdtFromRate) : undefined}
+              hint={bdtFromRate && !chBDT ? `${fmt(bdtFromRate, 'BDT')} from ${fmt(num(chUSD), 'USD')} × ${ebl}. Type a figure only to override.` : card === 'city' ? 'As shown in the City app, optional' : card === 'ebl' ? (ebl ? 'Or type the USD charged' : 'From your EBL bill, or set the EBL bill rate in Trip setup') : 'Optional'} />
+          )}
         </div>
       )}
       <NativeSelect label="Paid by" value={payer} onChange={(e) => setPayer(e.target.value)} options={people.map((p) => ({ label: youName(p.id), value: p.id }))} />

@@ -57,10 +57,11 @@ function TripCard() {
   const [to, setTo] = useState(t.to || '');
   const [usdBdt, setUsdBdt] = useState(String(r.usdBdt));
   const [usdIdr, setUsdIdr] = useState(String(r.usdIdr));
+  const [eblBdt, setEblBdt] = useState(r.eblBdt ? String(r.eblBdt) : '');
   const dis = !isOwner;
   const save = (e: FormEvent) => {
     e.preventDefault();
-    op([{ t: 'meta.put', m: { trip: { name, from, to }, rates: { usdBdt: num(usdBdt), usdIdr: num(usdIdr) } } }], 'Trip saved');
+    op([{ t: 'meta.put', m: { trip: { name, from, to }, rates: { usdBdt: num(usdBdt), usdIdr: num(usdIdr), eblBdt: eblBdt.trim() ? num(eblBdt) : null } } }], 'Trip saved');
   };
   return (
     <Card icon={Plane} title="Trip and exchange rates" desc="Rates turn IDR into BDT and USD until you type the exact card charge on an expense." onSubmit={save}
@@ -73,6 +74,7 @@ function TripCard() {
       <div className="grid gap-4 sm:grid-cols-2">
         <Input label="1 USD in BDT" inputMode="decimal" value={usdBdt} onChange={setUsdBdt} isDisabled={dis} />
         <Input label="1 USD in IDR" inputMode="decimal" value={usdIdr} onChange={setUsdIdr} isDisabled={dis} />
+        <Input className="sm:col-span-2" label="EBL card bill rate: 1 USD in BDT" placeholder="125" hint="From your EBL card bill. The exact USD on each EBL charge times this rate gives the exact BDT." inputMode="decimal" value={eblBdt} onChange={setEblBdt} isDisabled={dis} />
       </div>
       <p className="text-sm text-tertiary">1,000 IDR ≈ {fmt(conv(S, 1000, 'IDR', 'BDT'), 'BDT')}</p>
     </Card>

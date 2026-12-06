@@ -16,7 +16,7 @@ export interface InboxItem {
   id: string; bank: 'ebl' | 'city'; kind: 'otp' | 'alert'; cur: Cur; amt: number; merchant: string;
   date: string | null; avail: number | null; status: 'new' | 'added' | 'ignored'; eid: string | null; dupOf?: string | null; found?: number;
 }
-export interface Meta { people: Person[]; rates: { usdBdt: number; usdIdr: number }; trip: { name?: string; from?: string; to?: string } }
+export interface Meta { people: Person[]; rates: { usdBdt: number; usdIdr: number; eblBdt?: number | null }; trip: { name?: string; from?: string; to?: string } }
 export interface State { meta: Meta; entries: Entry[]; pays: Pay[]; inbox: InboxItem[]; importLast: { at: number; added: number } | null; members?: Member[] }
 export interface User { username: string; name: string; role: 'owner' | 'editor'; pid: string | null; created?: number }
 
@@ -31,16 +31,19 @@ export function conv(S: State, a: number, from: Cur, to: Cur) {
   return to === 'USD' ? usd : to === 'BDT' ? usd * r.usdBdt : usd * r.usdIdr;
 }
 
-type Val = { BDT: number; USD: number; xBDT: boolean; xUSD: boolean };
-export function val(S: State, e: Pick<Entry, 'amt' | 'cur' | 'chUSD' | 'chBDT'>): Val {
-  let BDT: number | undefined; let USD: number | undefined; let xBDT = false; let xUSD = false;
+type Val = { BDT: number; USD: number; xBDT: boolean; xUSD: boolean; viaRate?: number };
+export function val(S: State, e: Pick<Entry, 'amt' | 'cur' | 'chUSD' | 'chBDT'> & { card?: Card }): Val {
+  let BDT: number | undefined; let USD: number | undefined; let xBDT = false; let xUSD = false; let viaRate: number | undefined;
   if (e.chBDT && e.chBDT > 0) { BDT = e.chBDT; xBDT = true; }
   if (e.chUSD && e.chUSD > 0) { USD = e.chUSD; xUSD = true; }
+  // EBL bills the USD charge in BDT at its own rate: exact USD × bill rate is exact BDT.
+  const ebl = S.meta.rates.eblBdt;
+  if (BDT === undefined && USD !== undefined && e.card === 'ebl' && ebl && ebl > 0) { BDT = Math.round(USD * ebl * 100) / 100; xBDT = true; viaRate = ebl; }
   if (e.cur === 'BDT' && BDT === undefined) { BDT = e.amt; xBDT = true; }
   if (e.cur === 'USD' && USD === undefined) { USD = e.amt; xUSD = true; }
   if (BDT === undefined) BDT = USD !== undefined ? conv(S, USD, 'USD', 'BDT') : conv(S, e.amt, e.cur, 'BDT');
   if (USD === undefined) USD = conv(S, BDT, 'BDT', 'USD');
-  return { BDT, USD, xBDT, xUSD };
+  return { BDT, USD, xBDT, xUSD, viaRate };
 }
 export const exact = (v: Val, d: Shown) => (d === 'BDT' ? v.xBDT : v.xUSD);
 
@@ -122,4 +125,30 @@ export function matchFor(S: State, it: InboxItem) {
   if (!it.date) return undefined;
   const b = conv(S, it.amt, it.cur, 'BDT');
   return S.entries.find((e) => !e.src && Math.abs(val(S, e).BDT - b) / b < 0.03 && hoursApart(e.date, it.date as string) < 48);
+}
+
+/**
+ * EBL alerts carry the card's available USD balance. The drop from one alert
+ * to the next is the exact USD charged. Kept only when it is close to what
+ * the trip rate expects, so a bill payment or a missing email in between
+ * never produces a wrong number.
+ */
+export function eblUsdFromBalance(S: State) {
+  const out = new Map<string, { usd: number; before: number; after: number }>();
+  const alerts = S.inbox
+    .filter((i) => i.bank === 'ebl' && typeof i.avail === 'number' && i.avail > 0 && i.date)
+    .sort((a, b) => ((a.date as string) < (b.date as string) ? -1 : (a.date as string) > (b.date as string) ? 1 : (a.found || 0) - (b.found || 0)));
+  for (let k = 1; k < alerts.length; k++) {
+    const prev = alerts[k - 1]; const it = alerts[k];
+    const usd = Math.round(((prev.avail as number) - (it.avail as number)) * 100) / 100;
+    const expect = conv(S, it.amt, it.cur, 'USD');
+    if (usd > 0 && expect > 0 && usd / expect > 0.8 && usd / expect < 1.3) out.set(it.id, { usd, before: prev.avail as number, after: it.avail as number });
+  }
+  // An OTP mail and its alert are one charge: share the figure both ways.
+  for (const i of S.inbox) {
+    if (!i.dupOf) continue;
+    if (out.has(i.id) && !out.has(i.dupOf)) out.set(i.dupOf, out.get(i.id)!);
+    else if (out.has(i.dupOf) && !out.has(i.id)) out.set(i.id, out.get(i.dupOf)!);
+  }
+  return out;
 }

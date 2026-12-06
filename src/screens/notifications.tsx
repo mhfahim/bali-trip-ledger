@@ -6,7 +6,7 @@ import { ButtonGroup, ButtonGroupItem } from '@/components/base/button-group/but
 import { Button } from '@/components/base/buttons/button';
 import { Input } from '@/components/base/input/input';
 import { Tag, TagGroup, TagList } from '@/components/base/tags/tags';
-import { conv, fmt, matchFor } from '@/lib/money';
+import { eblUsdFromBalance, exact, fmt, matchFor, val } from '@/lib/money';
 import type { InboxItem } from '@/lib/money';
 import { bankName, convLine, draftFrom, type Quick, when } from '@/lib/view';
 import { ConfirmButton } from '@/ui/confirm-button';
@@ -84,12 +84,16 @@ function ReviewCard({ it, onChange }: { it: InboxItem; onChange: () => void }) {
   const q = QUICK.get(it.id) ?? { what: it.merchant, off: [] };
   const set = (n: Quick) => { QUICK.set(it.id, n); onChange(); };
   const m = matchFor(S, it);
+  const fromBal = eblUsdFromBalance(S).get(it.id);
+  const usd = fromBal?.usd;
+  const ebl = S.meta.rates.eblBdt;
+  const cv = val(S, { amt: it.amt, cur: it.cur, chUSD: it.bank === 'ebl' ? (it.cur === 'USD' ? it.amt : usd ?? null) : null, chBDT: it.bank === 'city' && it.cur === 'BDT' ? it.amt : null, card: it.bank === 'city' ? 'city' : 'ebl' });
   const inSplit = S.meta.people.filter((p) => !q.off.includes(p.id));
   const fresh = Date.now() - (it.found || 0) < 36e5;
 
   const accept = async () => {
     if (!inSplit.length) return;
-    const e = draftFrom(it, q); setBusy(true);
+    const e = draftFrom(it, q, usd); setBusy(true);
     const ok = await op([{ t: 'entry.put', e }], `Saved “${e.what}”`, () => op([{ t: 'entry.del', id: e.id }], 'Moved back to review'));
     setBusy(false);
     if (ok) QUICK.delete(it.id);
@@ -107,6 +111,13 @@ function ReviewCard({ it, onChange }: { it: InboxItem; onChange: () => void }) {
           <p className="truncate text-md font-semibold text-primary">{it.merchant}</p>
           <p className="text-sm text-tertiary">{when(it)}</p>
           {it.avail ? <p className="text-xs text-quaternary">USD {it.avail} left on card</p> : null}
+          {usd && fromBal && (
+            <p className="mt-1.5 text-sm text-secondary" data-testid="usd-from-balance">
+              <b className="font-semibold text-primary">{fmt(usd, 'USD')}</b> charged
+              <span className="text-tertiary"> (card balance {fromBal.before.toFixed(2)} to {fromBal.after.toFixed(2)})</span>
+              {ebl ? <span className="text-tertiary">, so <b className="font-semibold text-primary">{fmt(val(S, { amt: it.amt, cur: it.cur, chUSD: usd, chBDT: null, card: 'ebl' }).BDT, 'BDT')}</b> at ৳{ebl}</span> : null}
+            </p>
+          )}
         </div>
         <div className="text-right tabular-nums">
           <p className="text-lg font-semibold text-primary">{fmt(it.amt, it.cur)}</p>
@@ -140,7 +151,7 @@ function ReviewCard({ it, onChange }: { it: InboxItem; onChange: () => void }) {
         </TagGroup>
         <p className="text-sm text-tertiary">
           {inSplit.length
-            ? <>{q.off.length ? 'Everyone except ' + q.off.map(pname).join(', ') : 'Everyone'}, ≈ {fmt(conv(S, it.amt, it.cur, D) / inSplit.length, D)} each. Paid by {youName('me')}.</>
+            ? <>{q.off.length ? 'Everyone except ' + q.off.map(pname).join(', ') : 'Everyone'}, {exact(cv, D) ? '' : '≈ '}{fmt(cv[D] / inSplit.length, D)} each. Paid by {youName('me')}.</>
             : <span className="text-error-primary">Pick at least one person</span>}
         </p>
       </div>
@@ -149,9 +160,9 @@ function ReviewCard({ it, onChange }: { it: InboxItem; onChange: () => void }) {
 
       <div className="flex flex-wrap items-center gap-2">
         <Button size="sm" iconLeading={CheckCircle} isDisabled={!inSplit.length} isLoading={busy} onClick={accept}>Accept</Button>
-        <Button size="sm" color="secondary" iconLeading={Edit03} onClick={() => openEntry(draftFrom(it, q), true)}>Edit</Button>
+        <Button size="sm" color="secondary" iconLeading={Edit03} onClick={() => openEntry(draftFrom(it, q, usd), true)}>Edit</Button>
         {m && (
-          <Button size="sm" color="secondary" iconLeading={Link01} onClick={() => op([{ t: 'entry.put', e: { ...m, src: it.id } }], `Linked to “${m.what}”`)}>
+          <Button size="sm" color="secondary" iconLeading={Link01} onClick={() => op([{ t: 'entry.put', e: { ...m, src: it.id, chUSD: m.chUSD || usd || null } }], `Linked to “${m.what}”`)}>
             Same as “{m.what.slice(0, 22)}”
           </Button>
         )}
