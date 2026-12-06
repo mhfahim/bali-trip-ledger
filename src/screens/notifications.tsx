@@ -5,10 +5,10 @@ import { EmptyState } from '@/components/application/empty-state/empty-state';
 import { ButtonGroup, ButtonGroupItem } from '@/components/base/button-group/button-group';
 import { Button } from '@/components/base/buttons/button';
 import { Input } from '@/components/base/input/input';
-import { Tag, TagGroup, TagList } from '@/components/base/tags/tags';
 import { eblUsdFromBalance, exact, fmt, matchFor, val } from '@/lib/money';
 import type { InboxItem } from '@/lib/money';
 import { bankName, convLine, draftFrom, type Quick, when } from '@/lib/view';
+import { PeopleChips } from '@/ui/chips';
 import { ConfirmButton } from '@/ui/confirm-button';
 import { SoftTag } from '@/ui/soft-tag';
 
@@ -93,7 +93,7 @@ function ReviewCard({ it, onChange }: { it: InboxItem; onChange: () => void }) {
 
   const accept = async () => {
     if (!inSplit.length) return;
-    const e = draftFrom(it, q, usd); setBusy(true);
+    const e = draftFrom(it, q, usd, S.meta.people.map((p) => p.id)); setBusy(true);
     const ok = await op([{ t: 'entry.put', e }], `Saved “${e.what}”`, () => op([{ t: 'entry.del', id: e.id }], 'Moved back to review'));
     setBusy(false);
     if (ok) QUICK.delete(it.id);
@@ -135,20 +135,12 @@ function ReviewCard({ it, onChange }: { it: InboxItem; onChange: () => void }) {
 
       <div className="flex flex-col gap-2">
         <p className="text-sm font-medium text-secondary">Who shares it</p>
-        <TagGroup
+        <PeopleChips
           label="Who shares it"
-          size="md"
-          selectionMode="multiple"
-          selectedKeys={new Set(inSplit.map((p) => p.id))}
-          onSelectionChange={(keys) => {
-            const on = keys === 'all' ? S.meta.people.map((p) => p.id) : [...keys].map(String);
-            set({ ...q, off: S.meta.people.filter((p) => !on.includes(p.id)).map((p) => p.id) });
-          }}
-        >
-          <TagList className="flex flex-wrap gap-2">
-            {S.meta.people.map((p) => <Tag key={p.id} id={p.id}>{youName(p.id)}</Tag>)}
-          </TagList>
-        </TagGroup>
+          people={S.meta.people.map((p) => ({ id: p.id, name: p.name, label: youName(p.id) }))}
+          selected={inSplit.map((p) => p.id)}
+          onChange={(on) => set({ ...q, off: S.meta.people.filter((p) => !on.includes(p.id)).map((p) => p.id) })}
+        />
         <p className="text-sm text-tertiary">
           {inSplit.length
             ? <>{q.off.length ? 'Everyone except ' + q.off.map(pname).join(', ') : 'Everyone'}, {exact(cv, D) ? '' : '≈ '}{fmt(cv[D] / inSplit.length, D)} each. Paid by {youName('me')}.</>
@@ -160,7 +152,7 @@ function ReviewCard({ it, onChange }: { it: InboxItem; onChange: () => void }) {
 
       <div className="flex flex-wrap items-center gap-2">
         <Button size="sm" iconLeading={CheckCircle} isDisabled={!inSplit.length} isLoading={busy} onClick={accept}>Accept</Button>
-        <Button size="sm" color="secondary" iconLeading={Edit03} onClick={() => openEntry(draftFrom(it, q, usd), true)}>Edit</Button>
+        <Button size="sm" color="secondary" iconLeading={Edit03} onClick={() => openEntry(draftFrom(it, q, usd, S.meta.people.map((p) => p.id)), true)}>Edit</Button>
         {m && (
           <Button size="sm" color="secondary" iconLeading={Link01} onClick={() => op([{ t: 'entry.put', e: { ...m, src: it.id, chUSD: m.chUSD || usd || null } }], `Linked to “${m.what}”`)}>
             Same as “{m.what.slice(0, 22)}”

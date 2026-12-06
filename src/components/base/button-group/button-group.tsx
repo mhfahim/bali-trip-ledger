@@ -19,7 +19,7 @@ export const styles = sortCx({
             // Disabled styles
             "disabled:cursor-not-allowed disabled:text-secondary/50 disabled:*:opacity-50",
             // Selected styles
-            "selected:bg-brand-primary selected:text-brand-secondary",
+            "selected:bg-tertiary selected:text-primary",
         ].join(" "),
         icon: "pointer-events-none text-fg-quaternary transition-[inherit] group-hover/button-group:text-fg-quaternary_hover group-selected/button-group:text-fg-quaternary_hover",
     },

@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react';
 import type { FormEvent, ReactNode } from 'react';
-import { Copy01, Key01, Link01, Lock01, Mail01, Plane, Share04, Trash01, UserPlus01, Users01 } from '@untitledui/icons';
+import { Copy01, Key01, Link01, Lock01, Mail01, Plane, Share04, SunSetting01, Trash01, UserPlus01, Users01 } from '@untitledui/icons';
 import type { FC } from 'react';
 import { toast } from 'sonner';
 import { useApp } from '@/app-context';
@@ -16,6 +16,8 @@ import type { Person, User } from '@/lib/money';
 import { num } from '@/lib/view';
 import { ConfirmButton } from '@/ui/confirm-button';
 import { SoftTag } from '@/ui/soft-tag';
+import { ChoiceChips } from '@/ui/chips';
+import { useTheme, type ThemePref } from '@/lib/theme';
 
 function Card({ icon, title, desc, children, footer, onSubmit, id }: { icon: FC<{ className?: string }>; title: string; desc?: ReactNode; children?: ReactNode; footer?: ReactNode; onSubmit?: (e: FormEvent) => void; id?: string }) {
   const body = (
@@ -45,6 +47,7 @@ export function Setup() {
       {isOwner && <GmailCard />}
       {isOwner && <LoginsCard />}
       <PasswordCard />
+      <AppearanceCard />
     </div>
   );
 }
@@ -278,6 +281,16 @@ function PasswordCard() {
       <Input label="Current password" type="password" value={cur} onChange={setCur} autoComplete="current-password" />
       <Input label="New password" hint="8 or more characters" type="password" value={next} onChange={setNext} autoComplete="new-password" />
       {err && <p role="alert" className="text-sm text-error-primary">{err}</p>}
+    </Card>
+  );
+}
+
+function AppearanceCard() {
+  const { pref, setPref } = useTheme();
+  return (
+    <Card icon={SunSetting01} title="Appearance" desc="Light or dark, just for this device. System follows your phone or computer setting.">
+      <ChoiceChips<ThemePref> label="Appearance" value={pref} onChange={setPref}
+        options={[{ id: 'system', label: 'System' }, { id: 'light', label: 'Light' }, { id: 'dark', label: 'Dark' }]} />
     </Card>
   );
 }

@@ -106,17 +106,17 @@
     --color-alpha-white: rgb(255 255 255);
     --color-alpha-black: rgb(0 0 0);
 
-    --color-brand-50: rgb(240 253 249);
-    --color-brand-100: rgb(204 251 239);
-    --color-brand-200: rgb(153 246 224);
-    --color-brand-300: rgb(95 233 208);
-    --color-brand-400: rgb(46 211 183);
-    --color-brand-500: rgb(21 183 158);
-    --color-brand-600: rgb(14 147 132);
-    --color-brand-700: rgb(16 117 105);
-    --color-brand-800: rgb(18 93 86);
-    --color-brand-900: rgb(19 78 72);
-    --color-brand-950: rgb(10 41 38);
+    --color-brand-50: rgb(239 248 255);
+    --color-brand-100: rgb(209 233 255);
+    --color-brand-200: rgb(178 221 255);
+    --color-brand-300: rgb(132 202 255);
+    --color-brand-400: rgb(83 177 253);
+    --color-brand-500: rgb(46 144 250);
+    --color-brand-600: rgb(21 112 239);
+    --color-brand-700: rgb(23 92 211);
+    --color-brand-800: rgb(24 73 169);
+    --color-brand-900: rgb(25 65 133);
+    --color-brand-950: rgb(16 42 86);
 
     /* LIGHT MODE VARIABLES */
 

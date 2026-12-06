@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { Toaster, toast } from 'sonner';
-import { BankNote01, Bell01, Copy01, LogOut01, Plane, Plus } from '@untitledui/icons';
+import { BankNote01, Bell01, Copy01, LogOut01, Moon01, Plane, Plus, Sun } from '@untitledui/icons';
 import type { Key } from 'react-aria-components';
 import { Ctx, useApp, type AppCtx, type Op } from '@/app-context';
 import { Avatar } from '@/components/base/avatar/avatar';
@@ -15,6 +15,7 @@ import { SoftTag } from '@/ui/soft-tag';
 import type { Entry, InboxItem, Pay, Shown, State, User } from '@/lib/money';
 import { pnameOf, summary } from '@/lib/view';
 import { copyText } from '@/lib/copy';
+import { useTheme } from '@/lib/theme';
 import { AuthScreen } from '@/screens/auth';
 import { JoinScreen } from '@/screens/join';
 import { EntryModal } from '@/screens/entry-modal';
@@ -213,6 +214,7 @@ const Loading = () => (
 
 function Header({ tripName, newCount, onBell, onLogout }: { tripName: string; newCount: number; onBell: () => void; onLogout: () => void }) {
   const { D, setD, me, isOwner, openEntry } = useApp();
+  const { dark, setPref } = useTheme();
   return (
     <header className="sticky top-0 z-30 border-b border-secondary bg-primary/95 backdrop-blur">
       <div className="mx-auto flex max-w-6xl items-center gap-3 px-4 py-3 md:px-8">
@@ -225,6 +227,7 @@ function Header({ tripName, newCount, onBell, onLogout }: { tripName: string; ne
           <ButtonGroupItem id="BDT">BDT</ButtonGroupItem>
           <ButtonGroupItem id="USD">USD</ButtonGroupItem>
         </ButtonGroup>
+        <Button color="tertiary" size="sm" iconLeading={dark ? Sun : Moon01} aria-label={dark ? 'Switch to light mode' : 'Switch to dark mode'} onClick={() => setPref(dark ? 'light' : 'dark')} />
         {isOwner && <div className="relative">
           <Button color="tertiary" size="sm" iconLeading={Bell01} aria-label={newCount ? `${newCount} card charges to review` : 'Notifications'} onClick={onBell} />
           {newCount > 0 && (

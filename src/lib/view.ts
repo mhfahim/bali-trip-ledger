@@ -1,5 +1,6 @@
 import type { Entry, InboxItem, Shown, State } from './money';
 import { calc, conv, dayLabel, fmt, nowLocal, otherCur, settleUp, timeLabel, uid } from './money';
+import { splitFrom } from '@/ui/chips';
 
 export const pnameOf = (S: State, id: string) => S.meta.people.find((p) => p.id === id)?.name ?? 'Removed person';
 
@@ -24,13 +25,13 @@ export function convLine(S: State, it: InboxItem, D: Shown) {
 /** Quick edits made on a notification card before accepting it. */
 export interface Quick { what: string; off: string[] }
 
-export function draftFrom(it: InboxItem, q: Quick, usd?: number): Entry {
+export function draftFrom(it: InboxItem, q: Quick, usd?: number, all: string[] = []): Entry {
   const card = it.bank === 'city' ? 'city' : 'ebl';
   return {
     id: uid(), what: q.what.trim() || it.merchant, date: it.date || nowLocal(), amt: it.amt, cur: it.cur, card,
     chUSD: card === 'ebl' ? (it.cur === 'USD' ? it.amt : usd ?? null) : null,
     chBDT: card === 'city' && it.cur === 'BDT' ? it.amt : null,
-    payer: 'me', split: q.off.length ? { mode: 'except', ids: [...q.off] } : { mode: 'all', ids: [] }, custom: null, note: '', src: it.id,
+    payer: 'me', split: q.off.length ? splitFrom(all, all.filter((id) => !q.off.includes(id))) : { mode: 'all', ids: [] }, custom: null, note: '', src: it.id,
   };
 }
 

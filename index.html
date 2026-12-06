@@ -4,17 +4,18 @@
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width,initial-scale=1" />
     <meta name="robots" content="noindex" />
-    <meta name="theme-color" content="#107569" />
+    <meta name="theme-color" content="#175CD3" />
     <title>Trip Ledger</title>
     <link rel="preconnect" href="https://fonts.googleapis.com" />
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
     <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet" />
     <script>
-      // Follow the device's light or dark setting (Untitled UI uses the .dark-mode class).
+      // Light or dark before the app loads: the saved choice, else the device setting (Untitled UI uses the .dark-mode class).
       (function () {
-        var m = window.matchMedia('(prefers-color-scheme: dark)');
-        var set = function () { document.documentElement.classList.toggle('dark-mode', m.matches); };
-        set(); m.addEventListener('change', set);
+        var p = null; try { p = localStorage.getItem('theme'); } catch (e) {}
+        var dark = p === 'dark' || (p !== 'light' && window.matchMedia('(prefers-color-scheme: dark)').matches);
+        document.documentElement.classList.toggle('dark-mode', dark);
+        if (dark) document.querySelector('meta[name="theme-color"]').setAttribute('content', '#0C111D');
       })();
     </script>
   </head>

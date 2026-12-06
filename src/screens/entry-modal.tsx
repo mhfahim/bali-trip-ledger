@@ -2,20 +2,19 @@ import { useState } from 'react';
 import type { FormEvent } from 'react';
 import { Receipt, Trash01 } from '@untitledui/icons';
 import { useApp } from '@/app-context';
-import { ButtonGroup, ButtonGroupItem } from '@/components/base/button-group/button-group';
 import { Button } from '@/components/base/buttons/button';
 import { Input } from '@/components/base/input/input';
 import { NativeSelect } from '@/components/base/select/select-native';
-import { Tag, TagGroup, TagList } from '@/components/base/tags/tags';
-import { eblUsdFromBalance, fmt, nowLocal, otherCur, shares, uid, val } from '@/lib/money';
-import type { Card, Cur, Entry, SplitMode } from '@/lib/money';
+import { eblUsdFromBalance, fmt, nowLocal, otherCur, parts, shares, uid, val } from '@/lib/money';
+import type { Card, Cur, Entry } from '@/lib/money';
 import { num } from '@/lib/view';
+import { ChoiceChips, PeopleChips, splitFrom } from '@/ui/chips';
 import { FormModal } from './modal-shell';
 
 const str = (n: number | null | undefined) => (n === null || n === undefined || Number.isNaN(n) ? '' : String(n));
 
 export function EntryModal({ init, fromMail, onClose }: { init?: Partial<Entry>; fromMail?: boolean; onClose: () => void }) {
-  const { S, D, P, op, youName, pname } = useApp();
+  const { S, D, P, me, op, youName, pname } = useApp();
   const isNew = !init?.id || !S.entries.some((x) => x.id === init.id);
   const base: Entry = { id: uid(), what: '', date: nowLocal(), amt: NaN, cur: 'IDR', card: P === 'me' ? 'ebl' : 'other', chUSD: null, chBDT: null, payer: P, split: { mode: 'all', ids: [] }, custom: null, note: '', src: null };
   const x: Entry = { ...base, ...(init || {}) } as Entry;
@@ -29,8 +28,7 @@ export function EntryModal({ init, fromMail, onClose }: { init?: Partial<Entry>;
   const [chUSD, setChUSD] = useState(str(x.chUSD));
   const [chBDT, setChBDT] = useState(str(x.chBDT));
   const [payer, setPayer] = useState(people.some((p) => p.id === x.payer) ? x.payer : 'me');
-  const [mode, setMode] = useState<SplitMode>(x.split.mode);
-  const [ids, setIds] = useState<string[]>(x.split.ids);
+  const [sel, setSel] = useState<string[]>(() => parts(S, x.split));
   const [cu, setCu] = useState(!!x.custom);
   const [custom, setCustom] = useState<Record<string, string>>(Object.fromEntries(Object.entries(x.custom || {}).map(([k, v]) => [k, String(v)])));
   const [note, setNote] = useState(x.note || '');
@@ -41,12 +39,13 @@ export function EntryModal({ init, fromMail, onClose }: { init?: Partial<Entry>;
   const [busy, setBusy] = useState(false);
 
   const all = people.map((p) => p.id);
-  const ps = mode === 'only' ? all.filter((i) => ids.includes(i)) : mode === 'except' ? all.filter((i) => !ids.includes(i)) : all;
+  const ps = all.filter((i) => sel.includes(i));
+  const split = splitFrom(all, ps);
   const showUSD = card === 'ebl' || card === 'other'; const showBDT = true;
   const a = num(amt);
   const draft = {
     amt: a, cur, card, chUSD: showUSD ? num(chUSD) || null : null, chBDT: showBDT ? num(chBDT) || null : null,
-    split: { mode, ids }, custom: cu ? Object.fromEntries(ps.map((p) => [p, num(custom[p] || '') || 0])) : null,
+    split, custom: cu ? Object.fromEntries(ps.map((p) => [p, num(custom[p] || '') || 0])) : null,
   };
 
   let preview = '';
@@ -72,7 +71,7 @@ export function EntryModal({ init, fromMail, onClose }: { init?: Partial<Entry>;
     if (cu && !Object.values(draft.custom || {}).some((v) => v > 0)) return setErr('Type at least one exact amount.');
     const e: Entry = {
       id: x.id, what: what.trim(), date: date.slice(0, 16), amt: a, cur, card, chUSD: draft.chUSD, chBDT: draft.chBDT,
-      payer, split: { mode, ids: mode === 'all' ? [] : ids }, custom: draft.custom, note: note.trim(), src: x.src,
+      payer, split, custom: draft.custom, note: note.trim(), src: x.src,
     };
     setBusy(true);
     const ok = await op([{ t: 'entry.put', e }], isNew ? 'Expense added' : 'Expense saved');
@@ -85,8 +84,6 @@ export function EntryModal({ init, fromMail, onClose }: { init?: Partial<Entry>;
     onClose();
     if (e) await op([{ t: 'entry.del', id: e.id }], 'Expense deleted', () => op([{ t: 'entry.put', e }], 'Restored'));
   };
-
-  const pick = (keys: 'all' | Set<React.Key>) => setIds(keys === 'all' ? all : [...keys].map(String));
 
   return (
     <FormModal
@@ -137,28 +134,15 @@ export function EntryModal({ init, fromMail, onClose }: { init?: Partial<Entry>;
 
       <fieldset className="flex flex-col gap-3">
         <legend className="mb-1.5 text-sm font-medium text-secondary">Split between</legend>
-        <ButtonGroup size="sm" aria-label="Split mode" selectedKeys={[mode]} disallowEmptySelection onSelectionChange={(k) => { const v = [...k][0]; if (v) { setMode(v as SplitMode); setIds([]); } }}>
-          <ButtonGroupItem id="all">Everyone</ButtonGroupItem>
-          <ButtonGroupItem id="only">Only</ButtonGroupItem>
-          <ButtonGroupItem id="except">Everyone except</ButtonGroupItem>
-        </ButtonGroup>
-        {mode === 'all' ? (
-          <p className="text-sm text-tertiary">{people.map((p) => youName(p.id)).join(', ')}</p>
-        ) : (
-          <TagGroup label={mode === 'only' ? 'Only these people' : 'Leave out'} size="md" selectionMode="multiple" selectedKeys={new Set(ids)} onSelectionChange={pick}>
-            <TagList className="flex flex-wrap gap-2">
-              {people.map((p) => <Tag key={p.id} id={p.id}>{youName(p.id)}</Tag>)}
-            </TagList>
-          </TagGroup>
-        )}
+        <PeopleChips label="Split between" people={people.map((p) => ({ id: p.id, name: p.name, label: youName(p.id) }))} selected={sel} onChange={setSel} />
+        <p className="text-xs text-tertiary">
+          {split.mode === 'all' ? 'Everyone' : split.mode === 'except' ? `Everyone except ${split.ids.map(pname).join(', ')}` : ps.length ? `Only ${ps.map(youName).join(', ')}` : 'Tap a name to add them'}
+        </p>
       </fieldset>
 
       <fieldset className="flex flex-col gap-3">
         <legend className="mb-1.5 text-sm font-medium text-secondary">How</legend>
-        <ButtonGroup size="sm" aria-label="Split type" selectedKeys={[cu ? 'cu' : 'eq']} disallowEmptySelection onSelectionChange={(k) => setCu([...k][0] === 'cu')}>
-          <ButtonGroupItem id="eq">Equal shares</ButtonGroupItem>
-          <ButtonGroupItem id="cu">Exact amounts</ButtonGroupItem>
-        </ButtonGroup>
+        <ChoiceChips label="How" value={cu ? 'cu' : 'eq'} onChange={(v) => setCu(v === 'cu')} options={[{ id: 'eq', label: 'Equal shares' }, { id: 'cu', label: 'Exact amounts' }]} />
         {cu && ps.map((p) => (
           <div key={p} className="grid grid-cols-[minmax(0,1fr)_10rem] items-center gap-3">
             <span className="text-sm font-medium text-secondary">{youName(p)}</span>
@@ -171,7 +155,7 @@ export function EntryModal({ init, fromMail, onClose }: { init?: Partial<Entry>;
       <Input label="Note" hint="Optional" value={note} onChange={setNote} maxLength={300} />
       {!isNew && x.by && (
         <p className="text-xs text-quaternary">
-          Added by {S.members?.find((m) => m.username === x.by)?.name || x.by}
+          Added by {x.by === me.username ? 'you' : S.members?.find((m) => m.username === x.by)?.name || x.by}
           {x.editedBy && x.editedBy !== x.by ? `, last changed by ${S.members?.find((m) => m.username === x.editedBy)?.name || x.editedBy}` : ''}
         </p>
       )}

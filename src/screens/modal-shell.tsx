@@ -15,7 +15,7 @@ export function FormModal({ title, description, icon, onClose, onSubmit, childre
         <Dialog aria-label={title}>
           <form onSubmit={onSubmit} noValidate className="flex w-full flex-col">
             <div className="flex items-start gap-4 px-4 pt-5 sm:px-6 sm:pt-6">
-              <FeaturedIcon icon={icon} color="brand" theme="light" size="lg" className="max-sm:hidden" />
+              <FeaturedIcon icon={icon} color="gray" theme="modern" size="lg" className="max-sm:hidden" />
               <div className="flex-1">
                 <h2 className="text-lg font-semibold text-primary">{title}</h2>
                 {description && <p className="mt-1 text-sm text-tertiary">{description}</p>}
