@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { Toaster, toast } from 'sonner';
-import { BankNote01, Bell01, Copy01, LogOut01, Moon01, Plane, Plus, Sun } from '@untitledui/icons';
+import { ArrowRight, BankNote01, Bell01, Copy01, Home02, LogOut01, Moon01, Plane, Plus, Settings01, Sun, Users01 } from '@untitledui/icons';
 import type { Key } from 'react-aria-components';
 import { Ctx, useApp, type AppCtx, type Op } from '@/app-context';
 import { Avatar } from '@/components/base/avatar/avatar';
@@ -61,7 +61,7 @@ export function App() {
       ) : (
         <AuthScreen key={boot.setup ? 's' : 'l'} mode={boot.setup ? 'setup' : 'login'} initialError={boot.error} onEnter={(u) => setBoot({ user: u, setup: false })} />
       )}
-      <Toaster position="bottom-center" theme="system" closeButton toastOptions={{ duration: 4000 }} />
+      <Toaster position="bottom-center" theme="system" closeButton mobileOffset={{ bottom: 104 }} toastOptions={{ duration: 4000 }} />
     </>
   );
 }
@@ -178,13 +178,13 @@ function Shell({ me, onLogout }: { me: User; onLogout: () => void }) {
       <div className="min-h-dvh bg-secondary_alt">
         <Header tripName={tripName} newCount={newCount} onBell={() => goto('notifications')} onLogout={() => logout()} />
         <Balances />
-        <main className="mx-auto max-w-6xl px-4 pb-16 md:px-8">
+        <main className="mx-auto max-w-6xl px-4 pb-16 max-sm:pb-36 md:px-8">
           <Tabs selectedKey={!isOwner && view === 'notifications' ? 'ledger' : view} onSelectionChange={(k: Key) => goto(k as View)}>
             <TabList
               type="underline"
               size="md"
               aria-label="Sections"
-              className="mt-6 overflow-x-auto scrollbar-hide"
+              className="mt-6 overflow-x-auto scrollbar-hide max-sm:hidden"
               items={[
                 { id: 'ledger', label: 'Ledger' },
                 ...(isOwner ? [{ id: 'notifications', label: 'Notifications', badge: newCount || undefined }] : []),
@@ -207,12 +207,50 @@ function Shell({ me, onLogout }: { me: User; onLogout: () => void }) {
           </Tabs>
           <p className="mt-8 text-sm text-quaternary" aria-live="polite">{status}</p>
         </main>
+        <MobileNav view={!isOwner && view === 'notifications' ? 'ledger' : view} newCount={newCount} onGo={goto} />
       </div>
       {entry && <EntryModal key={entry.e?.id || 'new'} init={entry.e} fromMail={entry.fromMail} onClose={() => setEntry(null)} />}
       {sheet?.k === 'e' && <ExpenseSheet key={sheet.id} id={sheet.id} onClose={() => setSheet(null)} />}
       {sheet?.k === 'p' && <PersonSheet key={sheet.id} id={sheet.id} onClose={() => setSheet(null)} />}
       {pay && <PayModal init={pay.p} withPerson={pay.withPerson} onClose={() => setPay(null)} />}
     </Ctx.Provider>
+  );
+}
+
+/** Phone navigation: a floating app bar at the bottom, with Add expense as its main button. */
+function MobileNav({ view, newCount, onGo }: { view: View; newCount: number; onGo: (v: View) => void }) {
+  const { isOwner, openEntry } = useApp();
+  const items: { id: View; label: string; icon: typeof Home02; badge?: number }[] = [
+    { id: 'ledger', label: 'Home', icon: Home02 },
+    ...(isOwner ? [{ id: 'notifications' as View, label: 'Alerts', icon: Bell01, badge: newCount }] : []),
+    { id: 'setup', label: isOwner ? 'Setup' : 'Group', icon: isOwner ? Settings01 : Users01 },
+  ];
+  return (
+    <nav aria-label="Sections" className="pointer-events-none fixed inset-x-0 bottom-0 z-40 flex justify-center px-4 pb-[max(14px,env(safe-area-inset-bottom))] sm:hidden">
+      <div className="pointer-events-auto flex items-center gap-1 rounded-full border border-secondary bg-primary_alt/95 p-1.5 shadow-lg backdrop-blur-md">
+        {items.map((it) => {
+          const on = view === it.id;
+          return (
+            <button
+              key={it.id} type="button" aria-current={on ? 'page' : undefined}
+              aria-label={it.badge ? `${it.label}, ${it.badge} new` : it.label}
+              onClick={() => { onGo(it.id); window.scrollTo({ top: 0, behavior: 'smooth' }); }}
+              className={cx(
+                'relative flex h-12 min-w-16 flex-col items-center justify-center gap-0.5 rounded-full px-3 text-[11px] font-semibold outline-focus-ring transition duration-100 focus-visible:outline-2',
+                on ? 'bg-secondary text-brand-secondary ring-1 ring-secondary ring-inset' : 'text-quaternary active:bg-primary_hover',
+              )}
+            >
+              <it.icon aria-hidden className={cx('size-5', on ? 'text-fg-brand-primary' : 'text-fg-quaternary')} />
+              {it.label}
+              {!!it.badge && <span aria-hidden className="absolute top-1 right-2.5 flex min-w-4 items-center justify-center rounded-full bg-error-solid px-1 text-[10px] leading-4 font-semibold text-white">{it.badge}</span>}
+            </button>
+          );
+        })}
+        <button type="button" aria-label="Add expense" onClick={() => openEntry()} className="ml-1 flex size-12 items-center justify-center rounded-full bg-linear-to-br from-brand-500 to-brand-700 text-white shadow-xs-skeuomorphic ring-1 ring-black/10 outline-focus-ring ring-inset focus-visible:outline-2 focus-visible:outline-offset-2 active:scale-95">
+          <Plus aria-hidden className="size-6" />
+        </button>
+      </div>
+    </nav>
   );
 }
 
@@ -236,14 +274,13 @@ function Header({ tripName, newCount, onBell, onLogout }: { tripName: string; ne
           <ButtonGroupItem id="USD">USD</ButtonGroupItem>
         </ButtonGroup>
         <Button color="tertiary" size="sm" iconLeading={dark ? Sun : Moon01} aria-label={dark ? 'Switch to light mode' : 'Switch to dark mode'} onClick={() => setPref(dark ? 'light' : 'dark')} className="max-sm:hidden" />
-        {isOwner && <div className="relative">
+        {isOwner && <div className="relative max-sm:hidden">
           <Button color="tertiary" size="sm" iconLeading={Bell01} aria-label={newCount ? `${newCount} card charges to review` : 'Notifications'} onClick={onBell} />
           {newCount > 0 && (
             <span className="pointer-events-none absolute -top-1 -right-1 flex min-w-5 items-center justify-center rounded-full bg-error-solid px-1.5 text-xs font-semibold text-white">{newCount}</span>
           )}
         </div>}
         <Button size="sm" iconLeading={Plus} onClick={() => openEntry()} className="max-sm:hidden">Add expense</Button>
-        <Button size="sm" iconLeading={Plus} onClick={() => openEntry()} aria-label="Add expense" className="sm:hidden" />
         <Button color="tertiary" size="sm" iconLeading={LogOut01} aria-label="Log out" onClick={onLogout} className="max-sm:hidden" />
       </div>
     </header>
@@ -301,9 +338,13 @@ function Balances() {
           ) : (
             <ul className="divide-y divide-secondary">
               {plan.map((t) => {
-                const me = t.from === P || t.to === P;
                 return (
-                  <li key={t.from + t.to} className={cx('flex items-center gap-3 px-5 py-3', me && 'bg-utility-brand-50')}>
+                  <li key={t.from + t.to} className="flex items-center gap-3 px-5 py-3">
+                    <span aria-hidden className="flex shrink-0 items-center gap-1">
+                      <Avatar size="xs" initials={initials(pname(t.from))} />
+                      <ArrowRight className="size-3.5 text-fg-quaternary" />
+                      <Avatar size="xs" initials={initials(pname(t.to))} />
+                    </span>
                     <span className="min-w-0 flex-1 text-sm text-secondary">
                       <b className="font-semibold text-primary">{youName(t.from)}</b> {t.from === P ? 'pay' : 'pays'} <b className="font-semibold text-primary">{t.to === P ? 'you' : pname(t.to)}</b>
                     </span>
@@ -320,7 +361,7 @@ function Balances() {
       <div className={cx(CARD, 'overflow-hidden')} data-testid="group">
         <div className="flex items-center justify-between border-b border-secondary px-5 py-3">
           <p className="text-sm font-semibold text-primary">Group balances</p>
-          <p className="text-xs text-tertiary">{people.length} people · tap a name to see why shares differ</p>
+          <p className="text-xs text-tertiary"><span className="max-sm:hidden">{people.length} people · </span>tap a name for details</p>
         </div>
         <table className="w-full text-sm">
           <thead>
