@@ -4,12 +4,11 @@ import { useApp } from '@/app-context';
 import type { Op } from '@/app-context';
 import { FeaturedIcon } from '@/components/foundations/featured-icon/featured-icon';
 import { Button } from '@/components/base/buttons/button';
-import { Input } from '@/components/base/input/input';
+import { NativeSelect } from '@/components/base/select/select-native';
 import { TextArea } from '@/components/base/textarea/textarea';
 import { dayLabel, eblUsdFromBalance, fmt, timeLabel, val } from '@/lib/money';
 import type { Entry } from '@/lib/money';
 import { matchCity, parseCharges } from '@/lib/fix';
-import { num } from '@/lib/view';
 import { SoftTag } from '@/ui/soft-tag';
 import { Panel } from '@/ui/card';
 import { Sheet } from './modal-shell';
@@ -18,6 +17,8 @@ const CHUNK = 50; // the server takes 50 changes per request
 
 /** Owner tool: put the bill rate on every EBL expense, and paste the BDT the City app shows for Amex charges. */
 export function FixBdt({ onClose }: { onClose: () => void }) {
+  const { openEntry } = useApp();
+  const onOpen = (e: Entry) => { onClose(); openEntry(e); };
   return (
     <Sheet
       label="Fix BDT amounts"
@@ -34,7 +35,7 @@ export function FixBdt({ onClose }: { onClose: () => void }) {
       }
       footer={<><span className="flex-1" /><Button color="secondary" size="md" onClick={onClose}>Done</Button></>}
     >
-      <EblRate />
+      <EblRate onOpen={onOpen} />
       <CityPaste />
     </Sheet>
   );
@@ -58,54 +59,68 @@ function useSaveAll() {
   };
 }
 
-function EblRate() {
+function EblRate({ onOpen }: { onOpen: (e: Entry) => void }) {
   const { S } = useApp();
   const save = useSaveAll();
-  const [rate, setRate] = useState(String(S.meta.rates.eblBdt || 124.99));
   const [busy, setBusy] = useState(false);
-  const r = num(rate);
-  const okRate = r > 1 && r < 10000;
+  const r = S.meta.rates.eblBdt || 0;
   const fromBal = eblUsdFromBalance(S);
-  const ebl = S.entries.filter((e) => e.card === 'ebl');
-  const next = okRate
-    ? ebl
-      .map((e) => ({ ...e, rate: e.rate || r, chUSD: e.chUSD || (e.src && fromBal.get(e.src)?.usd) || null }))
-      .filter((n, i) => n.rate !== ebl[i].rate || n.chUSD !== ebl[i].chUSD)
-    : [];
-  const prev = next.map((n) => ebl.find((e) => e.id === n.id)!);
-  const before = prev.reduce((s, e) => s + val(S, e).BDT, 0);
-  const after = next.reduce((s, e) => s + val(S, e).BDT, 0);
-  const typed = ebl.filter((e) => e.chBDT).length;
-  const noUsd = next.filter((e) => !e.chUSD).length;
+  const ebl = [...S.entries.filter((e) => e.card === 'ebl')].sort((a, b) => (a.date < b.date ? 1 : -1));
+  const bal = (e: Entry) => (e.src ? fromBal.get(e.src) : undefined);
+  // Fill what is missing: a bill rate, and the USD the card balance proves.
+  const fill = ebl
+    .map((e) => ({ prev: e, next: { ...e, rate: e.rate || r || null, chUSD: e.chUSD || bal(e)?.usd || null } }))
+    .filter((x) => x.next.rate !== x.prev.rate || x.next.chUSD !== x.prev.chUSD);
+  // A saved USD that the card balance contradicts.
+  const off = ebl.filter((e) => e.chUSD && bal(e) && Math.abs((e.chUSD as number) - bal(e)!.usd) > 0.004);
+  const est = ebl.filter((e) => !val(S, e).xBDT);
+  const exactN = ebl.length - est.length;
 
-  const apply = async () => {
+  const apply = async (rows: { prev: Entry; next: Entry }[], msg: string) => {
     setBusy(true);
-    // New EBL expenses start from the trip rate, so fill it in if it was never set.
-    const extra: Op[] = S.meta.rates.eblBdt ? [] : [{ t: 'meta.put', m: { rates: { ...S.meta.rates, eblBdt: r } } }];
-    await save(next, prev, `Bill rate ৳${r} saved on ${next.length} EBL ${next.length === 1 ? 'expense' : 'expenses'}`, extra);
+    await save(rows.map((x) => x.next), rows.map((x) => x.prev), msg);
     setBusy(false);
   };
 
   return (
-    <Panel
-      data-testid="fix-ebl"
-      title="EBL card"
-      sub="EBL bills the USD charge in taka at its rate on the day. This saves the rate on EBL expenses that don't have one yet. A saved rate is never changed here: edit that expense instead."
-      footer={<Button size="sm" isDisabled={!next.length} isLoading={busy} onClick={apply}>{next.length ? `Apply to ${next.length} ${next.length === 1 ? 'expense' : 'expenses'}` : 'Nothing to change'}</Button>}
-    >
-      <div className="flex flex-col gap-3 px-4 py-4 md:px-5">
-        <Input label="EBL bill rate, ৳ per $" inputMode="decimal" value={rate} onChange={setRate} isInvalid={!!rate.trim() && !okRate} wrapperClassName="max-w-48" />
-        {!next.length && ebl.length > 0 && <p className="text-sm text-secondary" data-testid="fix-ebl-sum">All {ebl.length} EBL expenses have a bill rate saved.</p>}
-        {next.length > 0 && (
-          <p className="text-sm text-secondary" data-testid="fix-ebl-sum">
-            {next.length} of {ebl.length} EBL expenses: <b className="font-semibold text-primary tabular-nums">{fmt(before, 'BDT')}</b> becomes <b className="font-semibold text-primary tabular-nums">{fmt(after, 'BDT')}</b>.
-          </p>
+    <Panel data-testid="fix-ebl" title="EBL card" sub={`Exact BDT = USD charged × bill rate. The USD is read from the drop in your card balance between two EBL alerts, and only used when it fits the card's rate for every other charge.${r ? ` New EBL expenses get ৳${r}.` : ''}`}>
+      <div className="flex flex-col gap-4 px-4 py-4 md:px-5">
+        <p className="text-sm text-secondary" data-testid="fix-ebl-sum">
+          <b className="font-semibold text-primary">{exactN} of {ebl.length}</b> EBL expenses are exact.
+          {est.length > 0 ? ` ${est.length} still need the USD charged.` : ''}
+        </p>
+        {fill.length > 0 && (
+          <div className="flex flex-wrap items-center gap-3 rounded-lg border border-secondary p-3">
+            <span className="min-w-0 flex-1 text-sm text-secondary">{fill.length} can be filled in now from the card balance and bill rate.</span>
+            <Button size="sm" isLoading={busy} onClick={() => apply(fill, `Filled in ${fill.length} EBL ${fill.length === 1 ? 'expense' : 'expenses'}`)}>Fill in</Button>
+          </div>
         )}
-        {(typed > 0 || noUsd > 0) && (
-          <p className="text-xs text-tertiary">
-            {typed > 0 && `${typed} with a BDT amount you typed keep that amount. `}
-            {noUsd > 0 && `${noUsd} without the exact USD use an estimated USD times this rate.`}
-          </p>
+        {off.length > 0 && (
+          <div className="flex flex-col gap-2 rounded-lg border border-warning p-3" data-testid="fix-ebl-off">
+            <p className="text-sm font-medium text-primary">The card balance disagrees with the saved USD</p>
+            <ul className="flex flex-col gap-1">
+              {off.map((e) => <li key={e.id} className="text-sm text-secondary"><b className="font-medium text-primary">{e.what}</b>, {dayLabel(e.date.slice(0, 10))}: saved {fmt(e.chUSD as number, 'USD')}, balance dropped {fmt(bal(e)!.usd, 'USD')}</li>)}
+            </ul>
+            <Button size="sm" color="secondary" className="self-start" isLoading={busy} onClick={() => apply(off.map((e) => ({ prev: e, next: { ...e, chUSD: bal(e)!.usd } })), 'USD set from the card balance')}>Use the card balance</Button>
+          </div>
+        )}
+        {est.length > 0 && (
+          <div className="flex flex-col gap-2">
+            <p className="text-xs text-tertiary">No alert before them, a deleted alert, or a drop that doesn't fit the card rate. Type the USD from your EBL statement:</p>
+            <ul className="flex flex-col divide-y divide-secondary overflow-hidden rounded-lg border border-secondary" data-testid="fix-ebl-est">
+              {est.map((e) => (
+                <li key={e.id}>
+                  <button type="button" onClick={() => onOpen(e)} className="flex w-full items-center gap-3 px-3 py-2.5 text-left outline-focus-ring hover:bg-primary_hover focus-visible:outline-2 focus-visible:-outline-offset-2">
+                    <span className="min-w-0 flex-1">
+                      <span className="block truncate text-sm font-medium text-primary">{e.what}</span>
+                      <span className="block truncate text-xs text-tertiary">{dayLabel(e.date.slice(0, 10))}, {timeLabel(e.date)} · {fmt(e.amt, e.cur)}</span>
+                    </span>
+                    <span className="shrink-0 text-sm font-semibold text-brand-secondary">Add USD</span>
+                  </button>
+                </li>
+              ))}
+            </ul>
+          </div>
         )}
       </div>
     </Panel>
@@ -120,7 +135,17 @@ function CityPaste() {
   const year = Number((S.meta.trip.from || '').slice(0, 4)) || new Date().getFullYear();
   const { ok, bad } = useMemo(() => parseCharges(text, year), [text, year]);
   const res = useMemo(() => matchCity(S, ok), [S, ok]);
-  const upd = res.flatMap((m) => (m.k === 'update' ? [{ prev: m.e, next: { ...m.e, card: 'city' as const, chBDT: m.c.bdt } }] : []));
+  // Lines the matcher can't place: pick the expense by hand.
+  const [pick, setPick] = useState<Record<number, string>>({});
+  const onText = (v: string) => { setText(v); setPick({}); };
+  const taken = new Set([...res.flatMap((m) => (m.k === 'update' || m.k === 'same' ? [m.e.id] : [])), ...Object.values(pick).filter(Boolean)]);
+  const byId = new Map(S.entries.map((e) => [e.id, e]));
+  const pool = [...S.entries].sort((a, b) => (a.card === 'city') === (b.card === 'city') ? (a.date < b.date ? 1 : -1) : a.card === 'city' ? -1 : 1);
+  const target = (m: (typeof res)[number], i: number) => (m.k === 'update' ? m.e : m.k === 'same' ? undefined : byId.get(pick[i] || ''));
+  const upd = res.flatMap((m, i) => {
+    const e = target(m, i);
+    return e && !(e.chBDT === m.c.bdt && e.card === 'city') ? [{ prev: e, next: { ...e, card: 'city' as const, chBDT: m.c.bdt } }] : [];
+  });
 
   const apply = async () => {
     setBusy(true);
@@ -137,11 +162,11 @@ function CityPaste() {
       footer={<Button size="sm" isDisabled={!upd.length} isLoading={busy} onClick={apply}>{upd.length ? `Save ${upd.length} BDT ${upd.length === 1 ? 'amount' : 'amounts'}` : 'Nothing to save'}</Button>}
     >
       <div className="flex flex-col gap-4 px-4 py-4 md:px-5">
-        <TextArea label="From the City app" placeholder={'2026-12-08 11:23, TRIP.COM, 28742.97\n08 Dec 9:50 PM, CIRCLE K, 231.21'} rows={5} value={text} onChange={setText} textAreaClassName="font-mono text-sm" />
+        <TextArea label="From the City app" placeholder={'2026-12-08 11:23, TRIP.COM, 28742.97\n08 Dec 9:50 PM, CIRCLE K, 231.21'} rows={5} value={text} onChange={onText} textAreaClassName="font-mono text-sm" />
         {(res.length > 0 || bad.length > 0) && (
           <ul className="flex flex-col divide-y divide-secondary overflow-hidden rounded-lg border border-secondary" data-testid="fix-city-list">
             {res.map((m, i) => (
-              <li key={i} className="flex items-start gap-3 px-3 py-2.5">
+              <li key={i} className="flex flex-wrap items-start gap-x-3 gap-y-2 px-3 py-2.5">
                 <div className="min-w-0 flex-1">
                   <p className="truncate text-sm font-medium text-primary">{m.k === 'update' || m.k === 'same' ? m.e.what : m.c.hint || 'No merchant'}</p>
                   <p className="truncate text-xs text-tertiary">
@@ -151,11 +176,26 @@ function CityPaste() {
                 </div>
                 <div className="flex shrink-0 flex-col items-end gap-1">
                   <span className="text-sm font-semibold text-primary tabular-nums">{fmt(m.c.bdt, 'BDT')}</span>
-                  {m.k === 'update' ? <SoftTag dot color="green">Will save</SoftTag>
+                  {m.k === 'update' || pick[i] ? <SoftTag dot color="green">Will save</SoftTag>
                     : m.k === 'same' ? <SoftTag color="gray">Already saved</SoftTag>
                     : m.k === 'many' ? <SoftTag dot color="orange">{m.n} could match</SoftTag>
                     : <SoftTag dot color="orange">No match</SoftTag>}
                 </div>
+                {(m.k === 'none' || m.k === 'many') && (
+                  <NativeSelect
+                    className="basis-full"
+                    size="sm"
+                    aria-label={`Which expense is ${m.c.hint || 'this charge'}`}
+                    value={pick[i] || ''}
+                    onChange={(ev) => setPick((p) => ({ ...p, [i]: ev.target.value }))}
+                    options={[
+                      { label: 'Pick the expense, or skip this line', value: '' },
+                      ...pool.filter((e) => e.id === pick[i] || !taken.has(e.id)).map((e) => ({
+                        label: `${e.what} · ${dayLabel(e.date.slice(0, 10))} ${timeLabel(e.date)} · ${fmt(e.amt, e.cur)}`, value: e.id,
+                      })),
+                    ]}
+                  />
+                )}
               </li>
             ))}
             {bad.map((b, i) => (
@@ -167,7 +207,7 @@ function CityPaste() {
           </ul>
         )}
         {res.some((m) => m.k === 'none' || m.k === 'many') && (
-          <p className="text-xs text-tertiary">Unmatched lines are skipped. Accept the charge in Notifications first, or add the date and time to the line.</p>
+          <p className="text-xs text-tertiary">Pick the expense for each orange line, or leave it to skip that line.</p>
         )}
       </div>
     </Panel>

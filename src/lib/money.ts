@@ -1,3 +1,4 @@
+import { eblBalanceUsd } from '../../lib/ebl.js';
 export type Cur = 'IDR' | 'USD' | 'BDT';
 export type Shown = 'BDT' | 'USD';
 export type Card = 'ebl' | 'city' | 'cash' | 'other';
@@ -144,22 +145,10 @@ export function matchFor(S: State, it: InboxItem) {
  * the trip rate expects, so a bill payment or a missing email in between
  * never produces a wrong number.
  */
+const BAL = new WeakMap<InboxItem[], Map<string, { usd: number; before: number; after: number }>>();
+/** Exact USD of each EBL alert, read from the card balance drop (checked against the card rate). */
 export function eblUsdFromBalance(S: State) {
-  const out = new Map<string, { usd: number; before: number; after: number }>();
-  const alerts = S.inbox
-    .filter((i) => i.bank === 'ebl' && typeof i.avail === 'number' && i.avail > 0 && i.date)
-    .sort((a, b) => ((a.date as string) < (b.date as string) ? -1 : (a.date as string) > (b.date as string) ? 1 : (a.found || 0) - (b.found || 0)));
-  for (let k = 1; k < alerts.length; k++) {
-    const prev = alerts[k - 1]; const it = alerts[k];
-    const usd = Math.round(((prev.avail as number) - (it.avail as number)) * 100) / 100;
-    const expect = conv(S, it.amt, it.cur, 'USD');
-    if (usd > 0 && expect > 0 && usd / expect > 0.8 && usd / expect < 1.3) out.set(it.id, { usd, before: prev.avail as number, after: it.avail as number });
-  }
-  // An OTP mail and its alert are one charge: share the figure both ways.
-  for (const i of S.inbox) {
-    if (!i.dupOf) continue;
-    if (out.has(i.id) && !out.has(i.dupOf)) out.set(i.dupOf, out.get(i.id)!);
-    else if (out.has(i.dupOf) && !out.has(i.id)) out.set(i.id, out.get(i.dupOf)!);
-  }
-  return out;
+  let m = BAL.get(S.inbox);
+  if (!m) { m = eblBalanceUsd(S.inbox, S.meta.rates.usdIdr); BAL.set(S.inbox, m); }
+  return m;
 }

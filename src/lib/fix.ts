@@ -14,7 +14,7 @@ export function parseCharges(text: string, year: number): { ok: PastedCharge[]; 
     if (!line) continue;
     let rest = line; let date: string | null = null;
     const iso = rest.match(/(\d{4})-(\d{2})-(\d{2})[ T](\d{1,2}):(\d{2})/);
-    const dm = iso ? null : rest.match(/\b(\d{1,2})[\s-]([A-Za-z]{3})[a-z]*[\s,-]*(\d{4})?[\s,]+(\d{1,2}):(\d{2})\s*([AaPp][Mm])?/);
+    const dm = iso ? null : rest.match(/\b(\d{1,2})[\s-]([A-Za-z]{3})[a-z]*[\s,-]*(\d{4})?[\s,•·]+(\d{1,2}):(\d{2})\s*([AaPp][Mm])?/);
     if (iso) {
       date = `${iso[1]}-${iso[2]}-${iso[3]}T${p2(iso[4])}:${iso[5]}`;
       rest = rest.replace(iso[0], ' ');

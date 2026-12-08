@@ -19,6 +19,7 @@ export default route({
       switch (o?.t) {
         case 'entry.put': {
           const e = cleanEntry(o.e, meta);
+          if (e.card === 'ebl' && !e.rate) e.rate = meta.rates.eblBdt || null; // billed at the rate of the day
           const prev = parseOne(await r.hget('entries', e.id));
           e.by = prev?.by || user.username;
           e.editedBy = user.username;
