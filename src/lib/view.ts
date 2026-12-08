@@ -15,19 +15,21 @@ export function splitText(S: State, e: Entry, P: string, youName: (id: string) =
 export const bankName = (it: InboxItem) => (it.bank === 'city' ? 'City Amex' : it.kind === 'otp' ? 'EBL card, online payment' : 'EBL card');
 export const when = (it: InboxItem) => (it.date ? dayLabel(it.date.slice(0, 10)) + ', ' + timeLabel(it.date) : 'no date');
 
-export function convLine(S: State, it: InboxItem, D: Shown) {
-  const o = otherCur(D);
-  return it.cur === 'BDT' || it.cur === 'USD'
-    ? fmt(conv(S, it.amt, it.cur, o), o)
-    : '≈ ' + fmt(conv(S, it.amt, it.cur, 'BDT'), 'BDT') + ', ' + fmt(conv(S, it.amt, it.cur, 'USD'), 'USD');
+export function convLine(S: State, it: InboxItem, _D?: Shown) {
+  if (it.cur === 'BDT' || it.cur === 'USD') {
+    const to = it.cur === 'USD' ? 'BDT' : 'USD';
+    return '≈ ' + fmt(conv(S, it.amt, it.cur, to), to);
+  }
+  return '≈ ' + fmt(conv(S, it.amt, it.cur, 'BDT'), 'BDT') + ', ' + fmt(conv(S, it.amt, it.cur, 'USD'), 'USD');
 }
 
 /** Quick edits made on a notification card before accepting it. */
 export interface Quick { what: string; off: string[] }
 
-export function draftFrom(it: InboxItem, q: Quick, usd?: number, all: string[] = []): Entry {
+export function draftFrom(it: InboxItem, q: Quick, usd?: number, all: string[] = [], rate?: number | null): Entry {
   const card = it.bank === 'city' ? 'city' : 'ebl';
   return {
+    rate: card === 'ebl' && rate && rate > 0 ? rate : null,
     id: uid(), what: q.what.trim() || it.merchant, date: it.date || nowLocal(), amt: it.amt, cur: it.cur, card,
     chUSD: card === 'ebl' ? (it.cur === 'USD' ? it.amt : usd ?? null) : null,
     chBDT: card === 'city' && it.cur === 'BDT' ? it.amt : null,

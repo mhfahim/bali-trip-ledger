@@ -175,7 +175,7 @@ function Shell({ me, onLogout }: { me: User; onLogout: () => void }) {
 
   return (
     <Ctx.Provider value={ctx}>
-      <div className="min-h-dvh bg-secondary_alt">
+      <div className="min-h-dvh overflow-x-clip bg-secondary_alt">
         <Header tripName={tripName} newCount={newCount} onBell={() => goto('notifications')} onLogout={() => logout()} />
         <Balances />
         <main className="mx-auto max-w-6xl px-4 pb-16 max-sm:pb-36 md:px-8">

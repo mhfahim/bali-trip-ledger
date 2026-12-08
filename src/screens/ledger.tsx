@@ -13,6 +13,7 @@ import { num } from '@/lib/view';
 import { CARD_TINT, SoftTag } from '@/ui/soft-tag';
 import { CARD } from '@/ui/card';
 import { cx } from '@/utils/cx';
+import { FixBdt } from './fix-bdt';
 
 type Item = { k: 'e'; d: string; e: Entry } | { k: 'p'; d: string; p: Pay };
 
@@ -44,6 +45,7 @@ export function Ledger({ pf: pfIn, setPf }: { pf: string; setPf: (v: string) => 
     g.items.push(it);
     if (it.k === 'e') { const v = val(S, it.e)[D]; g.total += pf ? shares(S, it.e, v)[pf] || 0 : v; }
   }
+  const [fixing, setFixing] = useState(false);
   const missing = S.entries.filter((e) => !val(S, e).xBDT).length;
   // Saved EBL expenses whose exact USD can be read off the card balance.
   const fromBal = eblUsdFromBalance(S);
@@ -74,7 +76,11 @@ export function Ledger({ pf: pfIn, setPf }: { pf: string; setPf: (v: string) => 
             <Button size="sm" color="secondary" onClick={fill}>Fill exact USD from EBL alerts ({fillable.length})</Button>
           )}
           {missing > 0 && <span className="text-sm text-tertiary">{missing} without an exact BDT yet</span>}
+          {isOwner && S.entries.some((e) => e.card === 'ebl' || e.card === 'city') && (
+            <Button size="sm" color="secondary" iconLeading={CreditCard02} onClick={() => setFixing(true)}>Fix BDT amounts</Button>
+          )}
         </span>
+        {fixing && <FixBdt onClose={() => setFixing(false)} />}
       </div>
 
       {!list.length ? (

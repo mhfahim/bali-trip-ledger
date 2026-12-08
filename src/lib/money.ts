@@ -8,6 +8,8 @@ export interface Entry {
   id: string; what: string; note: string; date: string; amt: number; cur: Cur; card: Card;
   chUSD: number | null; chBDT: number | null; payer: string;
   split: { mode: SplitMode; ids: string[] }; custom: Record<string, number> | null; src: string | null;
+  /** EBL only: the bill rate (BDT per USD) this charge was billed at. Saved per expense so a later rate change leaves it alone. */
+  rate?: number | null;
   by?: string; editedBy?: string; at?: number;
 }
 export interface Pay { id: string; from: string; to: string; amt: number; cur: Cur; date: string; note: string; by?: string }
@@ -32,15 +34,24 @@ export function conv(S: State, a: number, from: Cur, to: Cur) {
 }
 
 type Val = { BDT: number; USD: number; xBDT: boolean; xUSD: boolean; viaRate?: number };
-export function val(S: State, e: Pick<Entry, 'amt' | 'cur' | 'chUSD' | 'chBDT'> & { card?: Card }): Val {
+/** The EBL bill rate for an expense: its own saved rate, else the trip's current one. */
+export function eblRate(S: State, e: { card?: Card; rate?: number | null }) {
+  if (e.card !== 'ebl') return undefined;
+  const r = e.rate && e.rate > 0 ? e.rate : S.meta.rates.eblBdt;
+  return r && r > 0 ? r : undefined;
+}
+
+export function val(S: State, e: Pick<Entry, 'amt' | 'cur' | 'chUSD' | 'chBDT'> & { card?: Card; rate?: number | null }): Val {
   let BDT: number | undefined; let USD: number | undefined; let xBDT = false; let xUSD = false; let viaRate: number | undefined;
   if (e.chBDT && e.chBDT > 0) { BDT = e.chBDT; xBDT = true; }
   if (e.chUSD && e.chUSD > 0) { USD = e.chUSD; xUSD = true; }
   // EBL bills the USD charge in BDT at its own rate: exact USD × bill rate is exact BDT.
-  const ebl = S.meta.rates.eblBdt;
-  if (BDT === undefined && USD !== undefined && e.card === 'ebl' && ebl && ebl > 0) { BDT = Math.round(USD * ebl * 100) / 100; xBDT = true; viaRate = ebl; }
+  const ebl = eblRate(S, e);
+  if (BDT === undefined && USD !== undefined && ebl) { BDT = Math.round(USD * ebl * 100) / 100; xBDT = true; viaRate = ebl; }
   if (e.cur === 'BDT' && BDT === undefined) { BDT = e.amt; xBDT = true; }
   if (e.cur === 'USD' && USD === undefined) { USD = e.amt; xUSD = true; }
+  // Without the exact USD, an EBL charge is still billed at its rate: estimate USD, then use that rate.
+  if (BDT === undefined && ebl) BDT = Math.round((USD ?? conv(S, e.amt, e.cur, 'USD')) * ebl * 100) / 100;
   if (BDT === undefined) BDT = USD !== undefined ? conv(S, USD, 'USD', 'BDT') : conv(S, e.amt, e.cur, 'BDT');
   if (USD === undefined) USD = conv(S, BDT, 'BDT', 'USD');
   return { BDT, USD, xBDT, xUSD, viaRate };

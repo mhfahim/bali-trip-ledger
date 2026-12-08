@@ -9,6 +9,7 @@ import { eblUsdFromBalance, fmt, nowLocal, otherCur, parts, shares, uid, val } f
 import type { Card, Cur, Entry } from '@/lib/money';
 import { num } from '@/lib/view';
 import { ChoiceChips, PeopleChips, splitFrom } from '@/ui/chips';
+import { cx } from '@/utils/cx';
 import { FormModal } from './modal-shell';
 
 const str = (n: number | null | undefined) => (n === null || n === undefined || Number.isNaN(n) ? '' : String(n));
@@ -34,8 +35,10 @@ export function EntryModal({ init, fromMail, onClose }: { init?: Partial<Entry>;
   const [note, setNote] = useState(x.note || '');
   const [err, setErr] = useState('');
   const fromBal = x.src && card === 'ebl' ? eblUsdFromBalance(S).get(x.src) : undefined;
-  const ebl = S.meta.rates.eblBdt;
-  const bdtFromRate = card === 'ebl' && ebl && num(chUSD) > 0 ? Math.round(num(chUSD) * ebl * 100) / 100 : null;
+  // EBL bills at the rate of the day: keep this expense's own rate, new ones start from the trip's.
+  const [rate, setRate] = useState(str(x.rate ?? S.meta.rates.eblBdt));
+  const ebl = card === 'ebl' && num(rate) > 1 ? num(rate) : null;
+  const bdtFromRate = ebl && num(chUSD) > 0 ? Math.round(num(chUSD) * ebl * 100) / 100 : null;
   const [busy, setBusy] = useState(false);
 
   const all = people.map((p) => p.id);
@@ -44,7 +47,7 @@ export function EntryModal({ init, fromMail, onClose }: { init?: Partial<Entry>;
   const showUSD = card === 'ebl' || card === 'other'; const showBDT = true;
   const a = num(amt);
   const draft = {
-    amt: a, cur, card, chUSD: showUSD ? num(chUSD) || null : null, chBDT: showBDT ? num(chBDT) || null : null,
+    amt: a, cur, card, chUSD: showUSD ? num(chUSD) || null : null, chBDT: showBDT ? num(chBDT) || null : null, rate: ebl,
     split, custom: cu ? Object.fromEntries(ps.map((p) => [p, num(custom[p] || '') || 0])) : null,
   };
 
@@ -69,8 +72,9 @@ export function EntryModal({ init, fromMail, onClose }: { init?: Partial<Entry>;
     if (!(a > 0)) return setErr('Enter the amount.');
     if (!ps.length) return setErr('Pick who shares this.');
     if (cu && !Object.values(draft.custom || {}).some((v) => v > 0)) return setErr('Type at least one exact amount.');
+    if (card === 'ebl' && rate.trim() && !ebl) return setErr('Check the EBL bill rate.');
     const e: Entry = {
-      id: x.id, what: what.trim(), date: date.slice(0, 16), amt: a, cur, card, chUSD: draft.chUSD, chBDT: draft.chBDT,
+      id: x.id, what: what.trim(), date: date.slice(0, 16), amt: a, cur, card, chUSD: draft.chUSD, chBDT: draft.chBDT, rate: draft.rate,
       payer, split, custom: draft.custom, note: note.trim(), src: x.src,
     };
     setBusy(true);
@@ -117,16 +121,19 @@ export function EntryModal({ init, fromMail, onClose }: { init?: Partial<Entry>;
         <NativeSelect label="Currency" value={cur} onChange={(e) => setCur(e.target.value as Cur)} options={['IDR', 'USD', 'BDT'].map((c) => ({ label: c, value: c }))} />
       </div>
       {(showUSD || showBDT) && (
-        <div className="grid gap-4 sm:grid-cols-2">
+        <div className={cx('grid gap-4', card === 'ebl' ? 'grid-cols-2 sm:grid-cols-3' : 'sm:grid-cols-2')}>
           {showUSD && (
             <Input label="USD charged" inputMode="decimal" value={chUSD} onChange={setChUSD}
               hint={fromBal && !chUSD ? (
                 <span>Card balance dropped by {fmt(fromBal.usd, 'USD')}. <button type="button" className="font-semibold text-brand-secondary underline" onClick={() => setChUSD(String(fromBal.usd))}>Use it</button></span>
               ) : 'From the EBL alert, optional'} />
           )}
+          {card === 'ebl' && (
+            <Input label="Bill rate, ৳ per $" inputMode="decimal" placeholder="124.99" value={rate} onChange={setRate} hint="What EBL billed this at" />
+          )}
           {showBDT && (
-            <Input label="BDT charged" inputMode="decimal" value={chBDT} onChange={setChBDT} placeholder={bdtFromRate ? String(bdtFromRate) : undefined}
-              hint={bdtFromRate && !chBDT ? `${fmt(bdtFromRate, 'BDT')} from ${fmt(num(chUSD), 'USD')} × ${ebl}. Type a figure only to override.` : card === 'city' ? 'As shown in the City app, optional' : card === 'ebl' ? (ebl ? 'Or type the USD charged' : 'From your EBL bill, or set the EBL bill rate in Trip setup') : 'Optional'} />
+            <Input className={card === 'ebl' ? 'max-sm:col-span-2' : undefined} label="BDT charged" inputMode="decimal" value={chBDT} onChange={setChBDT} placeholder={bdtFromRate ? String(bdtFromRate) : undefined}
+              hint={bdtFromRate && !chBDT ? `${fmt(bdtFromRate, 'BDT')} from ${fmt(num(chUSD), 'USD')} × ${ebl}. Type a figure only to override.` : card === 'city' ? 'As shown in the City app, optional' : card === 'ebl' ? (ebl ? 'Or type the USD charged' : 'From your EBL bill, or type the bill rate') : 'Optional'} />
           )}
         </div>
       )}

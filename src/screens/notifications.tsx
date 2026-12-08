@@ -95,14 +95,14 @@ function ReviewCard({ it, onChange }: { it: InboxItem; onChange: () => void }) {
 
   const accept = async () => {
     if (!inSplit.length) return;
-    const e = draftFrom(it, q, usd, S.meta.people.map((p) => p.id)); setBusy(true);
+    const e = draftFrom(it, q, usd, S.meta.people.map((p) => p.id), S.meta.rates.eblBdt); setBusy(true);
     const ok = await op([{ t: 'entry.put', e }], `Saved “${e.what}”`, () => op([{ t: 'entry.del', id: e.id }], 'Moved back to review'));
     setBusy(false);
     if (ok) QUICK.delete(it.id);
   };
 
   return (
-    <article aria-label={`Card charge ${it.merchant}`} data-testid={`note-${it.id}`} className={cx(CARD, 'flex flex-col gap-4 p-4 md:p-5')}>
+    <article aria-label={`Card charge ${it.merchant}`} data-testid={`note-${it.id}`} className={cx(CARD, 'flex min-w-0 flex-col gap-4 overflow-hidden p-4 md:p-5')}>
       <div className="flex flex-wrap items-center gap-2">
         <SoftTag color="orange" dot>To review</SoftTag>
         <SoftTag color={it.bank === 'city' ? 'purple' : 'blue'}>{bankName(it)}</SoftTag>
@@ -110,7 +110,7 @@ function ReviewCard({ it, onChange }: { it: InboxItem; onChange: () => void }) {
       </div>
       <div className="flex items-start gap-3">
         <div className="min-w-0 flex-1">
-          <p className="truncate text-md font-semibold text-primary">{it.merchant}</p>
+          <p className="text-md font-semibold break-words text-primary">{it.merchant}</p>
           <p className="text-sm text-tertiary">{when(it)}</p>
           {it.avail ? <p className="text-xs text-quaternary">USD {it.avail} left on card</p> : null}
           {usd && fromBal && (
@@ -121,7 +121,7 @@ function ReviewCard({ it, onChange }: { it: InboxItem; onChange: () => void }) {
             </p>
           )}
         </div>
-        <div className="text-right tabular-nums">
+        <div className="shrink-0 text-right tabular-nums">
           <p className="text-lg font-semibold text-primary">{fmt(it.amt, it.cur)}</p>
           <p className="text-xs text-tertiary">{convLine(S, it, D)}</p>
         </div>
@@ -150,24 +150,21 @@ function ReviewCard({ it, onChange }: { it: InboxItem; onChange: () => void }) {
         </p>
       </div>
 
-      {m && <p className="rounded-lg bg-utility-yellow-50 px-3 py-2 text-sm text-utility-yellow-700">You may have typed this already as “{m.what}”.</p>}
+      {m && (
+        <div className="flex flex-col items-start gap-2 rounded-lg bg-utility-yellow-50 px-3 py-2.5 text-sm text-utility-yellow-700">
+          <p className="min-w-0 break-words">You may have typed this already as “{m.what}”.</p>
+          <Button size="xs" color="secondary" iconLeading={Link01} onClick={() => op([{ t: 'entry.put', e: { ...m, src: it.id, chUSD: m.chUSD || usd || null } }], `Linked to “${m.what}”`)}>
+            It's the same, link them
+          </Button>
+        </div>
+      )}
 
-      <div className="flex flex-wrap items-center gap-2">
+      <div className="-mx-4 -mb-4 flex items-center gap-1 border-t border-secondary px-3 py-3 md:-mx-5 md:-mb-5 md:px-4">
+        <Button size="sm" color="tertiary" iconLeading={XClose} aria-label="Dismiss" onClick={() => op([{ t: 'inbox.set', id: it.id, status: 'ignored' }], 'Dismissed', () => op([{ t: 'inbox.set', id: it.id, status: 'new' }]))} />
+        <ConfirmButton size="sm" color="tertiary-destructive" iconLeading={Trash01} aria-label="Delete for good" armedLabel="Delete?" onConfirm={() => op([{ t: 'inbox.del', id: it.id }], 'Deleted for good')} />
+        <span className="flex-1" />
+        <Button size="sm" color="secondary" iconLeading={Edit03} onClick={() => openEntry(draftFrom(it, q, usd, S.meta.people.map((p) => p.id), S.meta.rates.eblBdt), true)}>Edit</Button>
         <Button size="sm" iconLeading={CheckCircle} isDisabled={!inSplit.length} isLoading={busy} onClick={accept}>Accept</Button>
-        <Button size="sm" color="secondary" iconLeading={Edit03} onClick={() => openEntry(draftFrom(it, q, usd, S.meta.people.map((p) => p.id)), true)}>Edit</Button>
-        {m && (
-          <Button size="sm" color="secondary" iconLeading={Link01} onClick={() => op([{ t: 'entry.put', e: { ...m, src: it.id, chUSD: m.chUSD || usd || null } }], `Linked to “${m.what}”`)}>
-            Same as “{m.what.slice(0, 22)}”
-          </Button>
-        )}
-        <span className="ml-auto flex items-center gap-1">
-          <Button size="sm" color="tertiary" iconLeading={XClose} onClick={() => op([{ t: 'inbox.set', id: it.id, status: 'ignored' }], 'Dismissed', () => op([{ t: 'inbox.set', id: it.id, status: 'new' }]))}>
-            Dismiss
-          </Button>
-          <ConfirmButton size="sm" color="tertiary-destructive" iconLeading={Trash01} onConfirm={() => op([{ t: 'inbox.del', id: it.id }], 'Deleted for good')}>
-            Delete
-          </ConfirmButton>
-        </span>
       </div>
     </article>
   );
@@ -178,27 +175,27 @@ function DoneRow({ it }: { it: InboxItem }) {
   const linked = it.eid ? S.entries.find((e) => e.id === it.eid) : undefined;
   const dup = it.dupOf ? S.inbox.find((o) => o.id === it.dupOf) : undefined;
   return (
-    <li className="flex flex-wrap items-center gap-x-4 gap-y-2 px-4 py-3.5">
+    <li className="flex flex-wrap items-start gap-x-4 gap-y-3 px-4 py-3.5">
       <div className="min-w-0 flex-1">
         <p className="flex flex-wrap items-center gap-2 text-sm font-semibold text-primary">
-          <span className="truncate">{it.merchant}</span>
+          <span className="min-w-0 break-words">{it.merchant}</span>
           {it.status === 'ignored' ? <SoftTag dot color="gray">Dismissed</SoftTag> : <SoftTag dot color="green">Accepted</SoftTag>}
         </p>
         <p className="text-sm text-tertiary">{bankName(it)}, {when(it)}</p>
         {linked && <p className="text-sm text-tertiary">Saved as “{linked.what}”</p>}
         {dup && <p className="text-sm text-tertiary">Dismissed by itself: same charge as the other EBL email</p>}
       </div>
-      <div className="text-right tabular-nums">
+      <div className="shrink-0 text-right tabular-nums">
         <p className="text-sm font-semibold text-primary">{fmt(it.amt, it.cur)}</p>
         <p className="text-xs text-tertiary">{convLine(S, it, D)}</p>
       </div>
       {it.status === 'ignored' ? (
-        <span className="flex items-center gap-1">
-          <Button size="sm" color="secondary" onClick={() => op([{ t: 'inbox.set', id: it.id, status: 'new' }], 'Moved back to review')}>Move back to review</Button>
-          <ConfirmButton size="sm" color="tertiary-destructive" iconLeading={Trash01} onConfirm={() => op([{ t: 'inbox.del', id: it.id }], 'Deleted for good')}>Delete</ConfirmButton>
+        <span className="flex w-full flex-wrap items-center justify-end gap-2">
+          <ConfirmButton size="sm" color="tertiary-destructive" iconLeading={Trash01} armedLabel="Delete?" onConfirm={() => op([{ t: 'inbox.del', id: it.id }], 'Deleted for good')}>Delete</ConfirmButton>
+          <Button size="sm" color="secondary" onClick={() => op([{ t: 'inbox.set', id: it.id, status: 'new' }], 'Moved back to review')}>Back to review</Button>
         </span>
       ) : linked ? (
-        <Button size="sm" color="secondary" onClick={() => viewEntry(linked.id)}>Open expense</Button>
+        <span className="flex w-full justify-end"><Button size="sm" color="secondary" onClick={() => viewEntry(linked.id)}>Open expense</Button></span>
       ) : null}
     </li>
   );

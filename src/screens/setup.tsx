@@ -79,7 +79,7 @@ function TripCard() {
       <div className="grid gap-4 sm:grid-cols-2">
         <Input label="1 USD in BDT" inputMode="decimal" value={usdBdt} onChange={setUsdBdt} isDisabled={dis} />
         <Input label="1 USD in IDR" inputMode="decimal" value={usdIdr} onChange={setUsdIdr} isDisabled={dis} />
-        <Input className="sm:col-span-2" label="EBL card bill rate: 1 USD in BDT" placeholder="125" hint="From your EBL card bill. The exact USD on each EBL charge times this rate gives the exact BDT." inputMode="decimal" value={eblBdt} onChange={setEblBdt} isDisabled={dis} />
+        <Input className="sm:col-span-2" label="EBL card bill rate: 1 USD in BDT" placeholder="125" hint="From your EBL card bill. New EBL expenses start with this rate. Saved ones keep their own, so changing it later leaves them alone." inputMode="decimal" value={eblBdt} onChange={setEblBdt} isDisabled={dis} />
       </div>
       <p className="text-sm text-tertiary">1,000 IDR ≈ {fmt(conv(S, 1000, 'IDR', 'BDT'), 'BDT')}</p>
     </Card>
