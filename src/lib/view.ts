@@ -1,5 +1,5 @@
 import type { Entry, InboxItem, Shown, State } from './money';
-import { calc, conv, dayLabel, fmt, nowLocal, otherCur, settleUp, timeLabel, uid } from './money';
+import { calc, conv, dayLabel, fmt, nowLocal, otherCur, settleUp, timeLabel, uid, USD_SGD_DEFAULT } from './money';
 import { splitFrom } from '@/ui/chips';
 
 export const pnameOf = (S: State, id: string) => S.meta.people.find((p) => p.id === id)?.name ?? 'Removed person';
@@ -51,7 +51,7 @@ export function summary(S: State, D: Shown, me: string) {
     lines.push(`- ${p.name}${p.id === me ? ' (me)' : ''}: paid ${fmt(c.paid[p.id] || 0, D)}, share ${fmt(c.spent[p.id] || 0, D)}, ${Math.abs(b) < 0.005 ? 'settled' : b > 0 ? 'gets back ' + fmt(b, D) : 'owes ' + fmt(-b, D)}`);
   }
   lines.push('', `Trip spend ${fmt(c.total, D)}, ${S.entries.length} expenses`);
-  if (c.est) lines.push(`(Some amounts converted at 1 USD = ${S.meta.rates.usdBdt} BDT, ${S.meta.rates.usdIdr} IDR)`);
+  if (c.est) lines.push(`(Some amounts converted at 1 USD = ${S.meta.rates.usdBdt} BDT, ${S.meta.rates.usdIdr} IDR, ${S.meta.rates.usdSgd || USD_SGD_DEFAULT} SGD)`);
   return lines.join('\n');
 }
 

@@ -73,7 +73,7 @@ export function PayModal({ init, withPerson, onClose }: { init?: Pay; withPerson
       </div>
       <div className="grid grid-cols-[minmax(0,1fr)_8rem] gap-4">
         <Input label="Amount" inputMode="decimal" value={amt} onChange={setAmt} autoFocus />
-        <NativeSelect label="Currency" value={cur} onChange={(e) => setCur(e.target.value as Cur)} options={['BDT', 'USD', 'IDR'].map((c) => ({ label: c, value: c }))} />
+        <NativeSelect label="Currency" value={cur} onChange={(e) => setCur(e.target.value as Cur)} options={['BDT', 'USD', 'IDR', 'SGD'].map((c) => ({ label: c, value: c }))} />
       </div>
       <Input label="Date" type="datetime-local" value={date} onChange={setDate} />
       <Input label="Note" hint="Optional" placeholder="bKash" value={note} onChange={setNote} maxLength={200} />

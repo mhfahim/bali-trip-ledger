@@ -33,3 +33,10 @@ test('other senders are rejected', () => {
   assert.equal(parseBankEmail({ from: 'promo@shop.com', subject: 'Transaction Amount 100', text: 'Transaction Amount 100' }), null);
   assert.equal(parseBankEmail({ from: 'fake <simple@ebl-bd.com.evil.io>', text: 'Transaction Amount 100' }), null);
 });
+
+test('an EBL alert in SGD from Changi', async () => {
+  const { parseBankEmail } = await import('../lib/parse.js');
+  const t = parseBankEmail({ from: 'Eastern Bank PLC. <simple@ebl-bd.com>', subject: 'EBL Transaction Alert',
+    text: 'Transaction Date 12/13/2026 10:15:02 AM Transaction Amount 25.80 Transaction Currency SGD Transaction Type PURCHASE Merchant Name CHANGI DUTY FREE Available Amount USD 1480.00' });
+  assert.equal(t.cur, 'SGD'); assert.equal(t.amt, 25.8); assert.equal(t.date, '2026-12-13T10:15'); assert.equal(t.avail, 1480);
+});

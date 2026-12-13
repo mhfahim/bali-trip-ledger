@@ -5,19 +5,22 @@ import { useApp } from '@/app-context';
 import { Button } from '@/components/base/buttons/button';
 import { Input } from '@/components/base/input/input';
 import { NativeSelect } from '@/components/base/select/select-native';
-import { eblUsdFromBalance, fmt, nowLocal, otherCur, parts, shares, uid, val } from '@/lib/money';
+import { CURS, eblUsdFromBalance, fmt, nowLocal, otherCur, parts, shares, uid, val } from '@/lib/money';
 import type { Card, Cur, Entry } from '@/lib/money';
 import { num } from '@/lib/view';
 import { ChoiceChips, PeopleChips, splitFrom } from '@/ui/chips';
 import { cx } from '@/utils/cx';
 import { FormModal } from './modal-shell';
 
+// A new expense starts in the currency of the last one you saved (SGD at Changi, IDR in Bali).
+const lastCur = (): Cur => { try { const c = localStorage.getItem('lastCur') as Cur; return CURS.includes(c) ? c : 'IDR'; } catch { return 'IDR'; } };
+
 const str = (n: number | null | undefined) => (n === null || n === undefined || Number.isNaN(n) ? '' : String(n));
 
 export function EntryModal({ init, fromMail, onClose }: { init?: Partial<Entry>; fromMail?: boolean; onClose: () => void }) {
   const { S, D, P, me, op, youName, pname } = useApp();
   const isNew = !init?.id || !S.entries.some((x) => x.id === init.id);
-  const base: Entry = { id: uid(), what: '', date: nowLocal(), amt: NaN, cur: 'IDR', card: P === 'me' ? 'ebl' : 'other', chUSD: null, chBDT: null, payer: P, split: { mode: 'all', ids: [] }, custom: null, note: '', src: null };
+  const base: Entry = { id: uid(), what: '', date: nowLocal(), amt: NaN, cur: lastCur(), card: P === 'me' ? 'ebl' : 'other', chUSD: null, chBDT: null, payer: P, split: { mode: 'all', ids: [] }, custom: null, note: '', src: null };
   const x: Entry = { ...base, ...(init || {}) } as Entry;
   const people = S.meta.people;
 
@@ -78,6 +81,7 @@ export function EntryModal({ init, fromMail, onClose }: { init?: Partial<Entry>;
       payer, split, custom: draft.custom, note: note.trim(), src: x.src,
     };
     setBusy(true);
+    try { localStorage.setItem('lastCur', cur); } catch { /* private mode */ }
     const ok = await op([{ t: 'entry.put', e }], isNew ? 'Expense added' : 'Expense saved');
     setBusy(false);
     if (ok) onClose();
@@ -118,7 +122,7 @@ export function EntryModal({ init, fromMail, onClose }: { init?: Partial<Entry>;
       </div>
       <div className="grid grid-cols-[minmax(0,1fr)_8rem] gap-4">
         <Input label="Amount" inputMode="decimal" placeholder="70000" value={amt} onChange={setAmt} />
-        <NativeSelect label="Currency" value={cur} onChange={(e) => setCur(e.target.value as Cur)} options={['IDR', 'USD', 'BDT'].map((c) => ({ label: c, value: c }))} />
+        <NativeSelect label="Currency" value={cur} onChange={(e) => setCur(e.target.value as Cur)} options={CURS.map((c) => ({ label: c, value: c }))} />
       </div>
       {(showUSD || showBDT) && (
         <div className={cx('grid gap-4', card === 'ebl' ? 'grid-cols-2 sm:grid-cols-3' : 'sm:grid-cols-2')}>

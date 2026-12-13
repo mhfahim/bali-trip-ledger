@@ -8,7 +8,7 @@ test("the user's own example: 1548.91 to 1547.69 is $1.22", () => {
   const m = eblBalanceUsd([
     a('p', '2026-12-08T07:30', 132800, 1548.91),
     a('g', '2026-12-08T08:00', 21600, 1547.69),
-  ], 16700);
+  ], { usdIdr: 16700 });
   assert.equal(m.get('g').usd, 1.22);
 });
 
@@ -22,7 +22,7 @@ test('a drop that hides a missing alert is not used', () => {
     a('5', '2026-12-05T15:00', 53100, 1670.00),   // $3, but $10 of "x" went before it: drop is $13
     a('6', '2026-12-05T16:00', 17700, 1669.00),   // $1
   ];
-  const m = eblBalanceUsd(inbox, 16700);
+  const m = eblBalanceUsd(inbox, { usdIdr: 16700 });
   assert.equal(m.get('2').usd, 5);
   assert.equal(m.get('4').usd, 10);
   assert.equal(m.get('6').usd, 1);
@@ -36,7 +36,15 @@ test('two charges in the same minute are ordered by balance', () => {
     a('2', '2026-12-05T10:05', 17700, 1699),
     a('4', '2026-12-05T11:00', 17700, 1696),
   ];
-  const m = eblBalanceUsd(inbox, 16700);
+  const m = eblBalanceUsd(inbox, { usdIdr: 16700 });
   assert.equal(m.get('2').usd, 1);
   assert.equal(m.get('3').usd, 2);
+});
+
+test('an SGD charge (Changi) gets its exact USD from the card balance', () => {
+  const m = eblBalanceUsd([
+    { id: 'a', bank: 'ebl', cur: 'IDR', amt: 17700, date: '2026-12-12T20:00', avail: 1500 },
+    { id: 's', bank: 'ebl', cur: 'SGD', amt: 25.8, date: '2026-12-13T10:15', avail: 1480 },
+  ], { usdIdr: 16700, usdSgd: 1.29 });
+  assert.equal(m.get('s').usd, 20);
 });

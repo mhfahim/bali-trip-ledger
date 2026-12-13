@@ -38,3 +38,7 @@ test('loading the trip saves ৳124.99 on old EBL expenses once, and the exact U
   await r.hset('entries', { z: e('z', null) });
   assert.equal((await loadState({ role: 'owner' })).entries.find((v) => v.id === 'z').rate, undefined);
 });
+
+test('SGD expenses are accepted', () => {
+  assert.equal(cleanEntry({ ...base, cur: 'SGD', amt: 25.8, card: 'ebl' }, meta).cur, 'SGD');
+});
