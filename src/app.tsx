@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { Toaster, toast } from 'sonner';
-import { ArrowRight, BankNote01, Bell01, Copy01, Home02, LogOut01, Moon01, Plane, Plus, Settings01, Sun, Users01 } from '@untitledui/icons';
+import { ArrowRight, BankNote01, Bell01, Copy01, File06, Home02, LogOut01, Moon01, Plane, Plus, Settings01, Sun, Users01 } from '@untitledui/icons';
 import type { Key } from 'react-aria-components';
 import { Ctx, useApp, type AppCtx, type Op } from '@/app-context';
 import { Avatar } from '@/components/base/avatar/avatar';
@@ -11,6 +11,7 @@ import { LoadingIndicator } from '@/components/application/loading-indicator/loa
 import { api, ApiError } from '@/lib/api';
 import { calc, emptyState, fmt, initials, nowLocal, otherCur, settleUp } from '@/lib/money';
 import { SoftTag } from '@/ui/soft-tag';
+import { StatementsList } from '@/ui/statements-list';
 import type { Entry, InboxItem, Pay, Shown, State, User } from '@/lib/money';
 import { pnameOf, summary } from '@/lib/view';
 import { copyText } from '@/lib/copy';
@@ -353,6 +354,22 @@ function Balances() {
                 );
               })}
             </ul>
+          )}
+        </div>
+
+        <div className={cx(CARD, 'overflow-hidden')} data-testid="home-statements">
+          <div className="flex items-start justify-between gap-3 border-b border-secondary px-5 py-3">
+            <div className="min-w-0">
+              <p className="text-sm font-semibold text-primary">Payment statements</p>
+              <p className="text-xs text-tertiary">A PDF of what each friend owes you, in BDT</p>
+            </div>
+            <File06 className="mt-0.5 size-5 shrink-0 text-fg-quaternary" aria-hidden />
+          </div>
+          <StatementsList />
+          {P === 'me' && !S.meta.payTo && (
+            <p className="border-t border-secondary bg-secondary px-5 py-3 text-xs text-secondary">
+              Your bank details aren't on the PDFs yet. <a href="#setup" onClick={() => setTimeout(() => document.getElementById('statements')?.scrollIntoView({ behavior: 'smooth' }), 300)} className="font-semibold text-brand-secondary underline">Add them in Trip setup</a>
+            </p>
           )}
         </div>
       </div>

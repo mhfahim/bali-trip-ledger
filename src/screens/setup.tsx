@@ -8,8 +8,7 @@ import { copyText } from '@/lib/copy';
 import { Button } from '@/components/base/buttons/button';
 import { Input } from '@/components/base/input/input';
 import { TextArea } from '@/components/base/textarea/textarea';
-import { statement, bdt } from '@/lib/statement';
-import { StatementButton } from '@/ui/statement-button';
+import { StatementsList } from '@/ui/statements-list';
 import { NativeSelect } from '@/components/base/select/select-native';
 import { Avatar } from '@/components/base/avatar/avatar';
 import { FeaturedIcon } from '@/components/foundations/featured-icon/featured-icon';
@@ -93,32 +92,14 @@ function TripCard() {
 }
 
 function StatementsCard() {
-  const { S, P, op, isOwner, youName } = useApp();
+  const { S, op, isOwner } = useApp();
   const [payTo, setPayTo] = useState(S.meta.payTo || '');
-  const others = S.meta.people.filter((p) => p.id !== P);
   const save = (e: FormEvent) => { e.preventDefault(); op([{ t: 'meta.put', m: { payTo } }], 'Payment details saved'); };
   return (
     <Card id="statements" icon={File06} title="Payment statements" onSubmit={isOwner ? save : undefined}
       desc="A PDF for each friend with every expense between you two and what they owe, in BDT only. Share it on WhatsApp or save it."
       footer={isOwner ? <Button type="submit" size="sm" color="secondary">Save payment details</Button> : undefined}>
-      <ul className="flex flex-col divide-y divide-secondary overflow-hidden rounded-lg border border-secondary" data-testid="statements">
-        {others.map((p) => {
-          const st = statement(S, P, p.id);
-          return (
-            <li key={p.id} className="flex flex-wrap items-center gap-3 px-3 py-3">
-              <Avatar size="sm" initials={initials(p.name)} />
-              <span className="min-w-0 flex-1">
-                <span className="block truncate text-sm font-medium text-primary">{youName(p.id)}</span>
-                <span className="block text-xs text-tertiary tabular-nums">
-                  {st.due > 0.004 ? `Owes you ${bdt(st.due)}` : st.due < -0.004 ? `You owe ${bdt(st.due)}` : 'Nothing between you'}
-                  {st.estimates > 0 && ` · ${st.estimates} estimated`}
-                </span>
-              </span>
-              <StatementButton other={p.id} size="sm" />
-            </li>
-          );
-        })}
-      </ul>
+      <StatementsList className="flex flex-col divide-y divide-secondary overflow-hidden rounded-lg border border-secondary" />
       {isOwner && (
         <TextArea label="Pay to (printed on statements)" rows={6} value={payTo} onChange={setPayTo} textAreaClassName="font-mono text-sm"
           placeholder={'Bank Name: \nAccount Name: \nAccount Number: \nBranch Name: \nRouting Number: '}
