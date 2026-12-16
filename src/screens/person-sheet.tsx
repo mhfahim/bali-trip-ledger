@@ -8,6 +8,7 @@ import { calc, dayLabel, fmt, initials, parts, shares, val } from '@/lib/money';
 import { CARD, Field } from '@/ui/card';
 import { SoftTag } from '@/ui/soft-tag';
 import { cx } from '@/utils/cx';
+import { StatementButton } from '@/ui/statement-button';
 import { Sheet } from './modal-shell';
 
 /** Expenses where two people's shares differ. The differences add up exactly to the gap between their shares. */
@@ -49,6 +50,7 @@ export function PersonSheet({ id, onClose }: { id: string; onClose: () => void }
       footer={
         <>
           <Button size="md" color="secondary" iconLeading={List} onClick={() => { onClose(); showPerson(id); }}>Show in ledger</Button>
+          {id !== P && <StatementButton other={id} />}
           <span className="flex-1" />
           <Button size="md" onClick={onClose}>Done</Button>
         </>

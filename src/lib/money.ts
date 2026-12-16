@@ -22,7 +22,7 @@ export interface InboxItem {
   id: string; bank: 'ebl' | 'city'; kind: 'otp' | 'alert'; cur: Cur; amt: number; merchant: string;
   date: string | null; avail: number | null; status: 'new' | 'added' | 'ignored'; eid: string | null; dupOf?: string | null; found?: number;
 }
-export interface Meta { people: Person[]; rates: { usdBdt: number; usdIdr: number; usdSgd?: number; eblBdt?: number | null }; trip: { name?: string; from?: string; to?: string } }
+export interface Meta { people: Person[]; rates: { usdBdt: number; usdIdr: number; usdSgd?: number; eblBdt?: number | null }; trip: { name?: string; from?: string; to?: string }; payTo?: string }
 export interface State { meta: Meta; entries: Entry[]; pays: Pay[]; inbox: InboxItem[]; importLast: { at: number; added: number } | null; members?: Member[] }
 export interface User { username: string; name: string; role: 'owner' | 'editor'; pid: string | null; created?: number }
 
