@@ -34,6 +34,12 @@ export async function statementPdf(st: Statement, o: { trip: string; payTo?: str
 
 function draw(doc: JsPDF, st: Statement, o: { trip: string; payTo?: string; issued?: Date }) {
   const font = (f: 'r' | 'm' | 's', size: number, col: RGB = C.text) => { doc.setFont(f === 'r' ? 'Inter' : f === 'm' ? 'InterMd' : 'InterSb', 'normal'); doc.setFontSize(size); doc.setTextColor(...col); };
+  // Largest font size (down to min) at which s fits in maxW.
+  const fit = (f: 'r' | 'm' | 's', size: number, min: number, s: string, maxW: number, col: RGB = C.text) => {
+    let z = size; font(f, z, col);
+    while (z > min && doc.getTextWidth(s) > maxW) { z -= 0.5; font(f, z, col); }
+    return z;
+  };
   const text = (s: string, x: number, y: number, align: 'left' | 'right' | 'center' = 'left') => doc.text(s, x, y, { align, baseline: 'alphabetic' });
   const hline = (x1: number, x2: number, y: number) => { doc.setDrawColor(...C.line); doc.setLineWidth(0.75); doc.line(x1, y, x2, y); };
   const box = (x: number, y: number, w: number, h: number, fill?: RGB) => {
@@ -48,8 +54,8 @@ function draw(doc: JsPDF, st: Statement, o: { trip: string; payTo?: string; issu
   // ── Header bar, as in the sample: logo and name left, details right, thin rule under.
   doc.setFillColor(...C.brand); doc.roundedRect(M, 40, 24, 24, 6, 6, 'F');
   font('s', 12, C.white); text((o.trip.trim()[0] || 'T').toUpperCase(), M + 12, 56.5, 'center');
-  font('s', 13); text(o.trip, M + 34, 57);
-  font('r', 9, C.ter); text(`Issued ${issuedText}`, W - M, 57, 'right');
+  font('r', 9, C.ter); const iw = doc.getTextWidth(`Issued ${issuedText}`); text(`Issued ${issuedText}`, W - M, 57, 'right');
+  fit('s', 13, 9, o.trip, W - 2 * M - 34 - iw - 16); text(o.trip, M + 34, 57);
   hline(0, W, 84);
 
   // ── Title
@@ -62,32 +68,42 @@ function draw(doc: JsPDF, st: Statement, o: { trip: string; payTo?: string; issu
   const top = 166; const gap = 16; const RW = 182; const RX = W - M - RW; const LW = W - 2 * M - RW - gap;
   let ry = top;
   {
+    const P = 16; const IW = RW - 2 * P;
     const rows: [string, string, RGB?][] = [];
     rows.push([`${first} paid for you (${st.owe.length})`, bdt(st.tOwe)]);
     if (st.back.length) rows.push([`You paid for ${first} (${st.back.length})`, '− ' + bdt(st.tBack)]);
     if (st.paid.length) rows.push([`You already sent (${st.paid.length})`, '− ' + bdt(st.tPaid), C.green]);
     if (st.sent.length) rows.push([`${first} sent you (${st.sent.length})`, '+ ' + bdt(st.tSent)]);
-    const P = 16; const rowH = 20;
-    const bodyH = 34 + rows.length * rowH + 8;
-    const totH = 58; const btnH = 50;
+    // Label and amount share a line only when both fit with room between; else the amount goes under.
+    const laid = rows.map(([l, v, col]) => {
+      font('r', 8.5); const ls = doc.splitTextToSize(l, IW) as string[]; const lw = doc.getTextWidth(ls[ls.length - 1]);
+      font('m', 8.5); const vw = doc.getTextWidth(v);
+      const same = ls.length === 1 && lw + vw + 10 <= IW;
+      return { ls, v, col, same, h: ls.length * 11 + (same ? 0 : 12) + 9 };
+    });
+    const bodyH = 40 + laid.reduce((a, r) => a + r.h, 0) + 4;
+    const totH = 78; const btnH = 50;
     const h = bodyH + totH + btnH;
     box(RX, ry, RW, h);
     font('s', 12); text('Summary', RX + P, ry + 26);
-    let y = ry + 34 + 14;
-    for (const [l, v, col] of rows) {
-      font('r', 8.5, C.sec); text(l, RX + P, y);
-      font('m', 8.5, col || C.text); text(v, RX + RW - P, y, 'right');
-      y += rowH;
+    let y = ry + 48;
+    for (const r of laid) {
+      font('r', 8.5, C.sec); r.ls.forEach((t, k) => text(t, RX + P, y + k * 11));
+      const vy = r.same ? y : y + r.ls.length * 11 + 1;
+      font('m', 8.5, r.col || C.text); text(r.v, RX + RW - P, vy, 'right');
+      y += r.h;
     }
     hline(RX, RX + RW, ry + bodyH);
-    font('m', 10); text(owed ? `${first} owes you` : 'Total due', RX + P, ry + bodyH + 24);
-    font('s', 15); text(bdt(st.due), RX + RW - P, ry + bodyH + 25, 'right');
-    font('r', 7.5, C.ter); text(owing ? `to ${st.meName}` : owed ? `from ${st.meName}` : 'All settled', RX + RW - P, ry + bodyH + 40, 'right');
-    hline(RX, RX + RW, ry + bodyH + totH);
+    // Total: label on its own line, then the amount as large as fits the card.
+    const ty = ry + bodyH;
+    font('m', 10); text(owed ? `${first} owes you` : 'Total due', RX + P, ty + 22);
+    fit('s', 20, 11, bdt(st.due), IW); text(bdt(st.due), RX + P, ty + 48);
+    font('r', 8, C.ter); text(owing ? `to ${st.meName}` : owed ? `from ${st.meName}` : 'All settled', RX + P, ty + 63);
+    hline(RX, RX + RW, ty + totH);
     // The dark bar, like the sample's checkout button.
-    doc.setFillColor(...C.text); doc.roundedRect(RX + P, ry + bodyH + totH + 10, RW - 2 * P, 30, 6, 6, 'F');
-    font('m', 9, C.white);
-    text(owing ? `Pay ${bdt(st.due)}` : owed ? `${first} pays you ${bdt(st.due)}` : 'Nothing to pay', RX + RW / 2, ry + bodyH + totH + 28.5, 'center');
+    doc.setFillColor(...C.text); doc.roundedRect(RX + P, ty + totH + 10, IW, 30, 6, 6, 'F');
+    const label = owing ? `Pay ${bdt(st.due)}` : owed ? `${first} pays you ${bdt(st.due)}` : 'Nothing to pay';
+    fit('m', 9, 6.5, label, IW - 16, C.white); text(label, RX + RW / 2, ty + totH + 28.5, 'center');
     ry += h + 14;
   }
   const lines = (o.payTo || '').split('\n').map((l) => l.trim()).filter(Boolean);
@@ -123,11 +139,11 @@ function draw(doc: JsPDF, st: Statement, o: { trip: string; payTo?: string; issu
   const section = (title: string, sub: string, ls: StLine[], signOf: (l: StLine) => '' | '−' | '+', noteOf: (l: StLine) => string) => {
     if (!ls.length) return;
     if (y + 80 > BOTTOM) newPage();
-    font('s', 12); text(title, x, y + 12);
-    font('r', 8.5, C.ter); text(sub, x + w, y + 12, 'right');
+    font('r', 8.5, C.ter); const sw = doc.getTextWidth(sub); text(sub, x + w, y + 12, 'right');
+    fit('s', 12, 9, title, w - sw - 16); text(title, x, y + 12);
     y += 24;
     let segTop = y;
-    const P = 14; const DATE = 38; const AMT = 96;
+    const P = 14; const DATE = 38; const AMT = 108;
     // Wrap the row's text for the column it lands in.
     const measure = (l: StLine) => {
       const tw = w - P - DATE - 10 - AMT - P - 6;
@@ -154,8 +170,8 @@ function draw(doc: JsPDF, st: Statement, o: { trip: string; payTo?: string; issu
       font('m', 10); tl.forEach((t) => { text(t, tx, ty); ty += 13; });
       font('r', 8, C.ter); dl.forEach((t) => { text(t, tx, ty); ty += 10.5; });
       if (nl.length) { ty += 4; font('r', 8, C.sec); nl.forEach((t) => { text(t, tx, ty); ty += 10.5; }); }
-      const sign = signOf(l);
-      font('s', 10.5, sign === '−' ? C.green : C.text); text(`${sign ? sign + ' ' : ''}${bdt(l.amount)}`, x + w - P, y + 12 + 10, 'right');
+      const sign = signOf(l); const amt = `${sign ? sign + ' ' : ''}${bdt(l.amount)}`;
+      fit('s', 10.5, 7.5, amt, AMT, sign === '−' ? C.green : C.text); text(amt, x + w - P, y + 12 + 10, 'right');
       font('r', 7.5, C.ter); text(noteOf(l), x + w - P, y + 12 + 22, 'right');
       y += h;
     });
@@ -175,8 +191,9 @@ function draw(doc: JsPDF, st: Statement, o: { trip: string; payTo?: string; issu
   // Closing total, so the last page always ends with the answer.
   if (y + 64 > BOTTOM) newPage();
   box(x, y, w, 52, C.soft);
-  font('m', 10.5); text(owed ? `${first} owes ${st.otherName}` : `Total ${st.otherName} pays ${st.meName}`, x + 16, y + 31);
-  font('s', 15); text(bdt(st.due), x + w - 16, y + 32, 'right');
+  font('s', 15); const tw2 = doc.getTextWidth(bdt(st.due)); text(bdt(st.due), x + w - 16, y + 32, 'right');
+  const tl2 = owed ? `${first} owes ${st.otherName}` : `Total ${st.otherName} pays ${st.meName}`;
+  fit('m', 10.5, 7.5, tl2, w - 32 - tw2 - 16); text(tl2, x + 16, y + 31);
 
   // Footer on every page.
   const total = doc.getNumberOfPages();
@@ -184,8 +201,9 @@ function draw(doc: JsPDF, st: Statement, o: { trip: string; payTo?: string; issu
     doc.setPage(p);
     hline(M, W - M, H - 44);
     font('r', 7.5, C.ter);
-    text(`${o.trip}  ·  Statement for ${st.otherName}  ·  All amounts in Bangladeshi taka (BDT)`, M, H - 28);
-    text(`Page ${p} of ${total}`, W - M, H - 28, 'right');
+    const pg = `Page ${p} of ${total}`; const pw = doc.getTextWidth(pg); text(pg, W - M, H - 28, 'right');
+    const ft = `${o.trip}  ·  Statement for ${st.otherName}  ·  All amounts in Bangladeshi taka (BDT)`;
+    fit('r', 7.5, 5.5, ft, W - 2 * M - pw - 16, C.ter); text(ft, M, H - 28);
   }
   void page; void ry;
 }
