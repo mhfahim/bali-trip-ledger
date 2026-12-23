@@ -23,6 +23,23 @@ export const CAT: Record<Cat, { label: string; icon: FC<{ className?: string }> 
   education: { label: 'Education', icon: GraduationHat02 },
   other: { label: 'Other', icon: DotsGrid },
 };
+/**
+ * A category keeps its colour whatever its rank. There are eight colours that stay apart for everyone,
+ * so bills share one with home, and education is grey with other.
+ */
+export const SLICES: { id: string; label: string; color: string; cats: Cat[] }[] = [
+  { id: 'home', label: 'Bills and home', color: 'var(--cat-1)', cats: ['bills', 'home'] },
+  { id: 'food', label: CAT.food.label, color: 'var(--cat-2)', cats: ['food'] },
+  { id: 'groceries', label: CAT.groceries.label, color: 'var(--cat-3)', cats: ['groceries'] },
+  { id: 'transport', label: CAT.transport.label, color: 'var(--cat-4)', cats: ['transport'] },
+  { id: 'shopping', label: CAT.shopping.label, color: 'var(--cat-5)', cats: ['shopping'] },
+  { id: 'health', label: CAT.health.label, color: 'var(--cat-6)', cats: ['health'] },
+  { id: 'travel', label: CAT.travel.label, color: 'var(--cat-7)', cats: ['travel'] },
+  { id: 'fun', label: CAT.fun.label, color: 'var(--cat-8)', cats: ['fun'] },
+  { id: 'other', label: 'Education and other', color: 'var(--cat-0)', cats: ['education', 'other'] },
+];
+export const catColor = (c: Cat) => SLICES.find((s) => s.cats.includes(c))!.color;
+
 export const CAT_OPTIONS = CATS.map((c) => ({ label: CAT[c].label, value: c }));
 
 export function CatIcon({ cat, className }: { cat: Cat; className?: string }) {

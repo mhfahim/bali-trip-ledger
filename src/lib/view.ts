@@ -13,7 +13,7 @@ export function splitText(S: State, e: Entry, P: string, youName: (id: string) =
   return t;
 }
 
-export const bankName = (it: InboxItem) => (it.bank === 'city' ? 'City Amex' : it.kind === 'otp' ? 'EBL card, online payment' : 'EBL card');
+export const bankName = (it: InboxItem) => (it.bank === 'city' ? 'City Amex' : it.kind === 'otp' ? 'EBL card, OTP only' : 'EBL card');
 export const when = (it: InboxItem) => (it.date ? dayLabel(it.date.slice(0, 10)) + ', ' + timeLabel(it.date) : 'no date');
 
 export function convLine(S: State, it: InboxItem, _D?: Shown) {

@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import { BellRinging01, CheckCircle, CheckDone01, Edit03, Inbox01, Link01, Trash01, XClose } from '@untitledui/icons';
+import { AlertTriangle, BellRinging01, CheckCircle, CheckDone01, Edit03, Inbox01, Link01, Trash01, XClose } from '@untitledui/icons';
 import { useApp } from '@/app-context';
 import { EmptyState } from '@/components/application/empty-state/empty-state';
 import { ButtonGroup, ButtonGroupItem } from '@/components/base/button-group/button-group';
@@ -30,6 +30,7 @@ export function Notifications() {
   const counts = { new: 0, added: 0, ignored: 0 } as Record<Filter, number>;
   S.inbox.forEach((i) => { counts[i.status]++; });
   const last = S.importLast;
+  const autoName = S.books.find((b) => b.id === S.auto)?.name;
 
   return (
     <div className="flex flex-col gap-6">
@@ -56,9 +57,29 @@ export function Notifications() {
         )}
       </div>
 
+      {isOwner && (
+        <div className={cx(CARD, 'flex flex-col gap-3 px-4 py-3 md:px-5')} data-testid="auto-card">
+          <div className="flex flex-wrap items-center gap-x-4 gap-y-2">
+            <div className="min-w-0 flex-1 basis-52">
+              <p className="text-sm font-semibold text-primary">New card purchases</p>
+              <p className="text-sm text-tertiary">{autoName ? 'Added by themselves once the bank confirms them. OTPs, bill payments and reversed charges are left out.' : 'Each one waits here until you accept it.'}</p>
+            </div>
+            <NativeSelect aria-label="Add new purchases to" size="sm" className="w-full sm:w-56" value={S.auto || ''}
+              onChange={(e) => { const to = e.target.value; op([{ t: 'auto.set', bid: to }], to ? `New purchases go to ${S.books.find((b) => b.id === to)?.name}` : 'New purchases wait for you'); }}
+              options={[...S.books.map((b) => ({ label: `Add to ${b.name}`, value: b.id })), { label: 'Ask me first', value: '' }]} />
+          </div>
+          {last && (last.v || 1) < 2 && (
+            <p className="flex items-start gap-2 rounded-lg bg-utility-yellow-50 px-3 py-2.5 text-sm text-utility-yellow-700" data-testid="old-script">
+              <AlertTriangle className="mt-0.5 size-4 shrink-0" aria-hidden />
+              <span className="min-w-0">Your Gmail script is an older one that does not send City Bank reversals. <a href="#setup" className="font-semibold underline">Open Settings</a>, make a new script key and paste the new script over the old one.</span>
+            </p>
+          )}
+        </div>
+      )}
+
       {f === 'new' && list.length > 0 && S.books.length > 1 && (
         <div className={cx(CARD, 'flex flex-wrap items-center gap-x-4 gap-y-2 px-4 py-3 md:px-5')}>
-          <p className="min-w-0 flex-1 basis-52 text-sm text-secondary">Accepted charges are saved in this book. Change it for the next ones.</p>
+          <p className="min-w-0 flex-1 basis-52 text-sm text-secondary">Charges you accept below are saved in this book.</p>
           <NativeSelect aria-label="Save accepted charges in" size="sm" className="w-full sm:w-56" value={book} onChange={(e) => openBook(e.target.value)} options={S.books.map((b) => ({ label: b.name, value: b.id }))} />
         </div>
       )}
@@ -71,7 +92,7 @@ export function Notifications() {
           <EmptyState.Content>
             <EmptyState.Title>{f === 'new' ? 'All caught up' : 'Nothing here'}</EmptyState.Title>
             {f === 'new' && (
-              <EmptyState.Description>New EBL and City Bank charges appear here by themselves within about 10 minutes of the bank email.</EmptyState.Description>
+              <EmptyState.Description>{autoName ? `New purchases go straight into ${autoName}. Cash withdrawals and anything unclear wait here.` : 'New EBL and City Bank charges appear here within about 10 minutes of the bank email.'}</EmptyState.Description>
             )}
           </EmptyState.Content>
         </EmptyState>
@@ -160,6 +181,11 @@ function ReviewCard({ it, onChange }: { it: InboxItem; onChange: () => void }) {
         </p>
       </div>}
 
+      {it.kind === 'otp' && (
+        <p className="rounded-lg bg-utility-yellow-50 px-3 py-2.5 text-sm text-utility-yellow-700">Only an OTP email came for this one, so it may not have gone through. Check the card statement before you accept it.</p>
+      )}
+      {it.tx === 'cash' && <p className="text-sm text-tertiary">Cash withdrawal. Accept it only if you don't write down what the cash was spent on.</p>}
+
       {m && (
         <div className="flex flex-col items-start gap-2 rounded-lg bg-utility-yellow-50 px-3 py-2.5 text-sm text-utility-yellow-700">
           <p className="min-w-0 break-words">You may have typed this already as “{m.what}”.</p>
@@ -185,6 +211,9 @@ function DoneRow({ it }: { it: InboxItem }) {
   // Accepted into another book: say which, and offer to open it.
   const other = it.status === 'added' && (it.bid || 'main') !== book ? S.books.find((b) => b.id === (it.bid || 'main')) : undefined;
   const linked = it.eid ? S.entries.find((e) => e.id === it.eid) : undefined;
+  const why = it.rev ? (it.status === 'added' ? 'Reversed by the bank. This expense is still in the book, so remove it if it should not count.' : 'Reversed by the bank, so it is not counted')
+    : it.tx === 'reversal' ? 'Notice of a reversed charge' : it.tx === 'payment' ? 'Card bill payment, not spending' : it.tx === 'failed' ? 'Did not go through'
+      : it.kind === 'otp' && !it.dupOf && it.status === 'ignored' ? 'Only an OTP, no purchase' : '';
   const dup = it.dupOf ? S.inbox.find((o) => o.id === it.dupOf) : undefined;
   return (
     <li className="flex flex-wrap items-start gap-x-4 gap-y-3 px-4 py-3.5">
@@ -196,6 +225,7 @@ function DoneRow({ it }: { it: InboxItem }) {
         <p className="text-sm text-tertiary">{bankName(it)}, {when(it)}</p>
         {linked && <p className="text-sm text-tertiary">Saved as “{linked.what}”</p>}
         {other && <p className="text-sm text-tertiary">Saved in {other.name}</p>}
+        {why && <p className={cx('text-sm', it.rev && it.status === 'added' ? 'text-error-primary' : 'text-tertiary')}>{why}</p>}
         {dup && <p className="text-sm text-tertiary">Dismissed by itself: same charge as the other EBL email</p>}
       </div>
       <div className="shrink-0 text-right tabular-nums">
@@ -205,7 +235,7 @@ function DoneRow({ it }: { it: InboxItem }) {
       {it.status === 'ignored' ? (
         <span className="flex w-full flex-wrap items-center justify-end gap-2">
           <ConfirmButton size="sm" color="tertiary-destructive" iconLeading={Trash01} armedLabel="Delete?" onConfirm={() => op([{ t: 'inbox.del', id: it.id }], 'Deleted for good')}>Delete</ConfirmButton>
-          <Button size="sm" color="secondary" onClick={() => op([{ t: 'inbox.set', id: it.id, status: 'new' }], 'Moved back to review')}>Back to review</Button>
+          {!it.rev && it.tx !== 'reversal' && <Button size="sm" color="secondary" onClick={() => op([{ t: 'inbox.set', id: it.id, status: 'new' }], 'Moved back to review')}>Back to review</Button>}
         </span>
       ) : linked ? (
         <span className="flex w-full justify-end"><Button size="sm" color="secondary" onClick={() => viewEntry(linked.id)}>Open expense</Button></span>

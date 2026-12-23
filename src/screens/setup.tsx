@@ -242,7 +242,7 @@ function GmailCard() {
   const last = S.importLast;
   return (
     <Card icon={Mail01} title="Connect Gmail (one time)"
-      desc={<>A small script in your own Google account checks only <b className="text-secondary">3Dsecure@ebl-bd.com</b>, <b className="text-secondary">simple@ebl-bd.com</b> and <b className="text-secondary">noreply@thecitybank.com</b> every 10 minutes and sends those card alerts here. Each one shows up in Notifications for you to accept, edit or dismiss.</>}
+      desc={<>A small script in your own Google account checks only <b className="text-secondary">simple@ebl-bd.com</b> and <b className="text-secondary">noreply@thecitybank.com</b> every 10 minutes and sends those card alerts here. OTP emails are never read. Purchases go into the book you pick in Alerts, and a reversed one is taken out again.</>}
       footer={key && tpl
         ? <Button size="sm" iconLeading={Copy01} onClick={() => copyText(fill(tpl))}>Copy script</Button>
         : last ? <ConfirmButton size="sm" color="secondary" iconLeading={Key01} isLoading={busy} onConfirm={make}>Make a new script key</ConfirmButton>

@@ -1,15 +1,16 @@
 // Kori: card email sync. Runs in YOUR Google account only.
-// It searches just the three bank senders below and sends those emails to
+// It searches just the two bank senders below and sends those emails to
 // your ledger app. It never reads, changes or sends anything else.
 
 const APP_URL = '{{APP_URL}}';
 const IMPORT_KEY = '{{IMPORT_KEY}}';
 const TRIP_FROM = '{{TRIP_FROM}}'; // yyyy/mm/dd, first day of the trip
-const SENDERS = ['3Dsecure@ebl-bd.com', 'simple@ebl-bd.com', 'noreply@thecitybank.com'];
+// OTP emails are left out: a code is not a purchase.
+const SENDERS = ['simple@ebl-bd.com', 'noreply@thecitybank.com'];
 
 function syncCardEmails() {
   const query = 'from:(' + SENDERS.join(' OR ') + ')'
-    + ' (subject:"One Time Password" OR subject:"Transaction Alert" OR subject:"Transaction at")'
+    + ' (subject:"Transaction Alert" OR subject:"Transaction at" OR subject:"Transaction Reversed" OR subject:"Reversal Alert")'
     + ' after:' + TRIP_FROM;
   const props = PropertiesService.getScriptProperties();
   const sent = JSON.parse(props.getProperty('sent') || '[]');
@@ -34,7 +35,7 @@ function syncCardEmails() {
     method: 'post',
     contentType: 'application/json',
     headers: { Authorization: 'Bearer ' + IMPORT_KEY },
-    payload: JSON.stringify({ items: items }),
+    payload: JSON.stringify({ v: 2, items: items }),
     muteHttpExceptions: true,
   });
   if (res.getResponseCode() !== 200) {

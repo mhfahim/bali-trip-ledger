@@ -27,9 +27,13 @@ export interface Member { username: string; name: string; pid: string | null; ro
 export interface InboxItem {
   id: string; bank: 'ebl' | 'city'; kind: 'otp' | 'alert'; cur: Cur; amt: number; merchant: string;
   date: string | null; avail: number | null; status: 'new' | 'added' | 'ignored'; eid: string | null; dupOf?: string | null; found?: number; bid?: string | null;
+  /** What the bank says happened. Missing on alerts saved before this was read. */
+  tx?: 'purchase' | 'cash' | 'payment' | 'reversal' | 'failed' | 'other' | 'otp';
+  /** The bank took this charge back. */
+  rev?: boolean;
 }
 export interface Meta { people: Person[]; rates: Rates; trip: { name?: string; from?: string; to?: string }; payTo?: string; kind: Kind; cur?: Cur; curs?: Cur[] }
-export interface State { book: string; pid: string | null; books: Book[]; meta: Meta; entries: Entry[]; pays: Pay[]; inbox: InboxItem[]; importLast: { at: number; added: number } | null; members?: Member[] }
+export interface State { book: string; pid: string | null; books: Book[]; meta: Meta; entries: Entry[]; pays: Pay[]; inbox: InboxItem[]; importLast: { at: number; added: number; v?: number } | null; auto?: string; members?: Member[] }
 export interface User { username: string; name: string; role: 'owner' | 'editor'; pid: string | null; created?: number }
 
 export const emptyState: State = { book: '', pid: null, books: [], meta: { people: [], rates: { usdBdt: 122, usdIdr: 16700 }, trip: {}, kind: 'daily' }, entries: [], pays: [], inbox: [], importLast: null };

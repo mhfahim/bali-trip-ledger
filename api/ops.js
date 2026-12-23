@@ -2,6 +2,7 @@ import { route, fail } from '../lib/http.js';
 import { requireUser } from '../lib/auth.js';
 import { db, parseOne } from '../lib/db.js';
 import { key, requireBook, createBook, deleteBook, MAIN } from '../lib/books.js';
+import { typeOf } from '../lib/auto.js';
 import { loadMeta, loadState, cleanEntry, cleanPay, cleanMeta, freezeEveryone } from '../lib/state.js';
 
 // Every change goes through here as a small operation, so two people
@@ -15,7 +16,10 @@ export default route({
     let meta = await loadMeta(bid);
     const setInbox = async (iid, patch) => {
       const it = parseOne(await r.hget('inbox', String(iid)));
-      if (it) await r.hset('inbox', { [it.id]: JSON.stringify({ ...it, ...patch }) });
+      if (!it) return;
+      // What the bank took back never returns to the review list.
+      const closed = patch.status === 'new' && (it.rev || typeOf(it) === 'reversal');
+      await r.hset('inbox', { [it.id]: JSON.stringify({ ...it, ...patch, ...(closed ? { status: 'ignored' } : {}) }) });
     };
     for (const o of ops) {
       switch (o?.t) {
@@ -60,6 +64,14 @@ export default route({
             await r.hdel('inbox', iid);
             await r.hset('inbox_gone', { [iid]: String(Date.now()) });
           }
+          break;
+        }
+        case 'auto.set': {
+          // Where new purchases go by themselves; an empty book means "ask me first".
+          if (user.role !== 'owner') fail(403, 'Only the owner reviews card notifications');
+          const to = o.bid ? await requireBook(user, o.bid) : '';
+          const now = new Date(Date.now() + 6 * 3600e3).toISOString().slice(0, 16); // Dhaka time, like the bank's
+          await r.set('auto', JSON.stringify({ bid: to, from: now }));
           break;
         }
         case 'meta.put': {
