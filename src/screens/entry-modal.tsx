@@ -5,22 +5,33 @@ import { useApp } from '@/app-context';
 import { Button } from '@/components/base/buttons/button';
 import { Input } from '@/components/base/input/input';
 import { NativeSelect } from '@/components/base/select/select-native';
-import { CURS, eblUsdFromBalance, fmt, nowLocal, otherCur, parts, shares, uid, val } from '@/lib/money';
-import type { Card, Cur, Entry } from '@/lib/money';
+import { bookCurs, eblUsdFromBalance, isSolo, fmt, nowLocal, otherCur, parts, shares, uid, val } from '@/lib/money';
+import type { Card, Cat, Cur, Entry, State } from '@/lib/money';
+import { guessCat } from '../../lib/cats.js';
+import { CAT_OPTIONS } from '@/ui/cat';
 import { num } from '@/lib/view';
 import { ChoiceChips, PeopleChips, splitFrom } from '@/ui/chips';
 import { cx } from '@/utils/cx';
 import { FormModal } from './modal-shell';
 
-// A new expense starts in the currency of the last one you saved (SGD at Changi, IDR in Bali).
-const lastCur = (): Cur => { try { const c = localStorage.getItem('lastCur') as Cur; return CURS.includes(c) ? c : 'IDR'; } catch { return 'IDR'; } };
+// A new expense starts with the currency and card of the last one you saved in this book.
+const last = (S: State): { cur: Cur; card?: Card } => {
+  const fall = S.meta.cur || (S.meta.kind === 'trip' ? 'IDR' : 'BDT');
+  try {
+    const x = JSON.parse(localStorage.getItem(`last:${S.book}`) || '{}');
+    const cur = x.cur || (S.book === 'main' && localStorage.getItem('lastCur'));
+    return { cur: bookCurs(S).includes(cur) ? cur : fall, card: x.card };
+  } catch { return { cur: fall }; }
+};
 
 const str = (n: number | null | undefined) => (n === null || n === undefined || Number.isNaN(n) ? '' : String(n));
 
 export function EntryModal({ init, fromMail, onClose }: { init?: Partial<Entry>; fromMail?: boolean; onClose: () => void }) {
   const { S, D, P, me, op, youName, pname } = useApp();
   const isNew = !init?.id || !S.entries.some((x) => x.id === init.id);
-  const base: Entry = { id: uid(), what: '', date: nowLocal(), amt: NaN, cur: lastCur(), card: P === 'me' ? 'ebl' : 'other', chUSD: null, chBDT: null, payer: P, split: { mode: 'all', ids: [] }, custom: null, note: '', src: null };
+  const solo = isSolo(S);
+  const [prev] = useState(() => last(S));
+  const base: Entry = { id: uid(), what: '', date: nowLocal(), amt: NaN, cur: prev.cur, card: prev.card || (P !== 'me' ? 'other' : S.meta.kind === 'trip' ? 'ebl' : 'cash'), chUSD: null, chBDT: null, payer: P, split: { mode: 'all', ids: [] }, custom: null, note: '', src: null };
   const x: Entry = { ...base, ...(init || {}) } as Entry;
   const people = S.meta.people;
 
@@ -35,6 +46,8 @@ export function EntryModal({ init, fromMail, onClose }: { init?: Partial<Entry>;
   const [sel, setSel] = useState<string[]>(() => parts(S, x.split));
   const [cu, setCu] = useState(!!x.custom);
   const [custom, setCustom] = useState<Record<string, string>>(Object.fromEntries(Object.entries(x.custom || {}).map(([k, v]) => [k, String(v)])));
+  // The category follows the text until someone picks one.
+  const [cat, setCat] = useState<Cat | null>(x.cat ?? null);
   const [note, setNote] = useState(x.note || '');
   const [err, setErr] = useState('');
   const fromBal = x.src && card === 'ebl' ? eblUsdFromBalance(S).get(x.src) : undefined;
@@ -48,6 +61,8 @@ export function EntryModal({ init, fromMail, onClose }: { init?: Partial<Entry>;
   const ps = all.filter((i) => sel.includes(i));
   const split = splitFrom(all, ps);
   const showUSD = card === 'ebl' || card === 'other'; const showBDT = true;
+  // Paid in taka: nothing to convert, so no charge fields unless one is already saved.
+  const charges = cur !== 'BDT' || !!chUSD || !!chBDT;
   const a = num(amt);
   const draft = {
     amt: a, cur, card, chUSD: showUSD ? num(chUSD) || null : null, chBDT: showBDT ? num(chBDT) || null : null, rate: ebl,
@@ -78,10 +93,10 @@ export function EntryModal({ init, fromMail, onClose }: { init?: Partial<Entry>;
     if (card === 'ebl' && rate.trim() && !ebl) return setErr('Check the EBL bill rate.');
     const e: Entry = {
       id: x.id, what: what.trim(), date: date.slice(0, 16), amt: a, cur, card, chUSD: draft.chUSD, chBDT: draft.chBDT, rate: draft.rate,
-      payer, split, custom: draft.custom, note: note.trim(), src: x.src,
+      payer, split, custom: draft.custom, note: note.trim(), src: x.src, cat,
     };
     setBusy(true);
-    try { localStorage.setItem('lastCur', cur); } catch { /* private mode */ }
+    try { localStorage.setItem(`last:${S.book}`, JSON.stringify({ cur, card })); } catch { /* private mode */ }
     const ok = await op([{ t: 'entry.put', e }], isNew ? 'Expense added' : 'Expense saved');
     setBusy(false);
     if (ok) onClose();
@@ -109,7 +124,7 @@ export function EntryModal({ init, fromMail, onClose }: { init?: Partial<Entry>;
         </>
       }
     >
-      <Input label="What for" placeholder="Grab to Red Ruby" value={what} onChange={setWhat} maxLength={120} autoFocus={isNew && !fromMail && window.matchMedia('(pointer: fine)').matches} />
+      <Input label="What for" placeholder={S.meta.kind === 'trip' ? 'Taxi to the hotel' : 'Lunch, groceries, rent'} value={what} onChange={setWhat} maxLength={120} autoFocus={isNew && !fromMail && window.matchMedia('(pointer: fine)').matches} />
       <div className="grid gap-4 sm:grid-cols-2">
         <Input label="Date and time" type="datetime-local" value={date} onChange={setDate} />
         <NativeSelect
@@ -121,10 +136,10 @@ export function EntryModal({ init, fromMail, onClose }: { init?: Partial<Entry>;
         />
       </div>
       <div className="grid grid-cols-[minmax(0,1fr)_8rem] gap-4">
-        <Input label="Amount" inputMode="decimal" placeholder="70000" value={amt} onChange={setAmt} />
-        <NativeSelect label="Currency" value={cur} onChange={(e) => setCur(e.target.value as Cur)} options={CURS.map((c) => ({ label: c, value: c }))} />
+        <Input label="Amount" inputMode="decimal" placeholder="0" value={amt} onChange={setAmt} />
+        <NativeSelect label="Currency" value={cur} onChange={(e) => setCur(e.target.value as Cur)} options={[...new Set([...bookCurs(S), x.cur])].map((c) => ({ label: c, value: c }))} />
       </div>
-      {(showUSD || showBDT) && (
+      {charges && (
         <div className={cx('grid gap-4', card === 'ebl' ? 'grid-cols-2 sm:grid-cols-3' : 'sm:grid-cols-2')}>
           {showUSD && (
             <Input label="USD charged" inputMode="decimal" value={chUSD} onChange={setChUSD}
@@ -141,17 +156,20 @@ export function EntryModal({ init, fromMail, onClose }: { init?: Partial<Entry>;
           )}
         </div>
       )}
-      <NativeSelect label="Paid by" value={payer} onChange={(e) => setPayer(e.target.value)} options={people.map((p) => ({ label: youName(p.id), value: p.id }))} />
+      <div className={cx('grid gap-4', !solo && 'grid-cols-2')}>
+        {!solo && <NativeSelect label="Paid by" value={payer} onChange={(e) => setPayer(e.target.value)} options={people.map((p) => ({ label: youName(p.id), value: p.id }))} />}
+        <NativeSelect label="Category" value={cat ?? guessCat(what)} onChange={(e) => setCat(e.target.value as Cat)} options={CAT_OPTIONS} />
+      </div>
 
-      <fieldset className="flex flex-col gap-3">
+      {!solo && <fieldset className="flex flex-col gap-3">
         <legend className="mb-1.5 text-sm font-medium text-secondary">Split between</legend>
         <PeopleChips label="Split between" people={people.map((p) => ({ id: p.id, name: p.name, label: youName(p.id) }))} selected={sel} onChange={setSel} />
         <p className="text-xs text-tertiary">
           {split.mode === 'all' ? 'Everyone' : split.mode === 'except' ? `Everyone except ${split.ids.map(pname).join(', ')}` : ps.length ? `Only ${ps.map(youName).join(', ')}` : 'Tap a name to add them'}
         </p>
-      </fieldset>
+      </fieldset>}
 
-      <fieldset className="flex flex-col gap-3">
+      {!solo && <fieldset className="flex flex-col gap-3">
         <legend className="mb-1.5 text-sm font-medium text-secondary">How</legend>
         <ChoiceChips label="How" value={cu ? 'cu' : 'eq'} onChange={(v) => setCu(v === 'cu')} options={[{ id: 'eq', label: 'Equal shares' }, { id: 'cu', label: 'Exact amounts' }]} />
         {cu && ps.map((p) => (
@@ -160,9 +178,9 @@ export function EntryModal({ init, fromMail, onClose }: { init?: Partial<Entry>;
             <Input size="sm" inputMode="decimal" placeholder={cur} aria-label={`${pname(p)} amount`} value={custom[p] || ''} onChange={(v) => setCustom((c) => ({ ...c, [p]: v }))} />
           </div>
         ))}
-      </fieldset>
+      </fieldset>}
 
-      {preview && <p className="rounded-lg bg-secondary px-3 py-2 text-sm text-secondary" data-testid="split-preview">{preview}</p>}
+      {preview && !solo && <p className="rounded-lg bg-secondary px-3 py-2 text-sm text-secondary" data-testid="split-preview">{preview}</p>}
       <Input label="Note" hint="Optional" value={note} onChange={setNote} maxLength={300} />
       {!isNew && x.by && (
         <p className="text-xs text-quaternary">

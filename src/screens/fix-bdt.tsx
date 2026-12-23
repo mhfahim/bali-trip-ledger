@@ -162,7 +162,7 @@ function CityPaste() {
       footer={<Button size="sm" isDisabled={!upd.length} isLoading={busy} onClick={apply}>{upd.length ? `Save ${upd.length} BDT ${upd.length === 1 ? 'amount' : 'amounts'}` : 'Nothing to save'}</Button>}
     >
       <div className="flex flex-col gap-4 px-4 py-4 md:px-5">
-        <TextArea label="From the City app" placeholder={'2026-12-08 11:23, TRIP.COM, 28742.97\n08 Dec 9:50 PM, CIRCLE K, 231.21'} rows={5} value={text} onChange={onText} textAreaClassName="font-mono text-sm" />
+        <TextArea label="From the City app" placeholder={'2026-12-08 11:23, HOTEL, 12500.00\n08 Dec 9:50 PM, COFFEE SHOP, 450.00'} rows={5} value={text} onChange={onText} textAreaClassName="font-mono text-sm" />
         {(res.length > 0 || bad.length > 0) && (
           <ul className="flex flex-col divide-y divide-secondary overflow-hidden rounded-lg border border-secondary" data-testid="fix-city-list">
             {res.map((m, i) => (

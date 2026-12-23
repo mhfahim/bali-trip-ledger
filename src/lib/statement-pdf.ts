@@ -16,6 +16,9 @@ const timeText = (d: string) => { const h = Number(d.slice(11, 13)); const mi = 
 
 let fontCache: Promise<string[]> | null = null;
 const b64 = (buf: ArrayBuffer) => { let s = ''; const u = new Uint8Array(buf); for (let i = 0; i < u.length; i += 0x8000) s += String.fromCharCode(...u.subarray(i, i + 0x8000)); return btoa(s); };
+let markCache: Promise<string> | null = null;
+/** The Kori logo for the header. A statement without it is still a good statement. */
+const loadMark = () => (markCache ||= fetch('/icons/icon-192.png').then(async (r) => (r.ok ? b64(await r.arrayBuffer()) : '')).catch(() => ''));
 const loadFonts = () => (fontCache ||= Promise.all(['Regular', 'Medium', 'SemiBold'].map(async (w) => {
   const r = await fetch(`/fonts/Inter-${w}.ttf`);
   if (!r.ok) throw new Error('Could not load the PDF font');
@@ -23,16 +26,16 @@ const loadFonts = () => (fontCache ||= Promise.all(['Regular', 'Medium', 'SemiBo
 })));
 
 export async function statementPdf(st: Statement, o: { trip: string; payTo?: string; issued?: Date }): Promise<Blob> {
-  const [{ jsPDF }, fonts] = await Promise.all([import('jspdf'), loadFonts()]);
+  const [{ jsPDF }, fonts, mark] = await Promise.all([import('jspdf'), loadFonts(), loadMark()]);
   const doc = new jsPDF({ unit: 'pt', format: 'a4', compress: true });
   ['Inter', 'InterMd', 'InterSb'].forEach((n, i) => { doc.addFileToVFS(`${n}.ttf`, fonts[i]); doc.addFont(`${n}.ttf`, n, 'normal'); });
-  doc.setProperties({ title: `${o.trip}: statement for ${st.otherName}`, author: st.meName, creator: o.trip });
+  doc.setProperties({ title: `${o.trip}: statement for ${st.otherName}`, author: st.meName, creator: 'Kori' });
   doc.setLineHeightFactor(1.3);
-  draw(doc, st, o);
+  draw(doc, st, o, mark);
   return doc.output('blob');
 }
 
-function draw(doc: JsPDF, st: Statement, o: { trip: string; payTo?: string; issued?: Date }) {
+function draw(doc: JsPDF, st: Statement, o: { trip: string; payTo?: string; issued?: Date }, mark: string) {
   const font = (f: 'r' | 'm' | 's', size: number, col: RGB = C.text) => { doc.setFont(f === 'r' ? 'Inter' : f === 'm' ? 'InterMd' : 'InterSb', 'normal'); doc.setFontSize(size); doc.setTextColor(...col); };
   // Largest font size (down to min) at which s fits in maxW.
   const fit = (f: 'r' | 'm' | 's', size: number, min: number, s: string, maxW: number, col: RGB = C.text) => {
@@ -52,8 +55,8 @@ function draw(doc: JsPDF, st: Statement, o: { trip: string; payTo?: string; issu
   const first = st.meName.split(' ')[0];
 
   // ── Header bar, as in the sample: logo and name left, details right, thin rule under.
-  doc.setFillColor(...C.brand); doc.roundedRect(M, 40, 24, 24, 6, 6, 'F');
-  font('s', 12, C.white); text((o.trip.trim()[0] || 'T').toUpperCase(), M + 12, 56.5, 'center');
+  if (mark) doc.addImage(mark, 'PNG', M, 40, 24, 24, 'kori', 'FAST');
+  else { doc.setFillColor(...C.brand); doc.roundedRect(M, 40, 24, 24, 6, 6, 'F'); font('s', 12, C.white); text('K', M + 12, 56.5, 'center'); }
   font('r', 9, C.ter); const iw = doc.getTextWidth(`Issued ${issuedText}`); text(`Issued ${issuedText}`, W - M, 57, 'right');
   fit('s', 13, 9, o.trip, W - 2 * M - 34 - iw - 16); text(o.trip, M + 34, 57);
   hline(0, W, 84);

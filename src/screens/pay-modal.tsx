@@ -5,7 +5,7 @@ import { useApp } from '@/app-context';
 import { Button } from '@/components/base/buttons/button';
 import { Input } from '@/components/base/input/input';
 import { NativeSelect } from '@/components/base/select/select-native';
-import { calc, nowLocal, uid } from '@/lib/money';
+import { bookCurs, calc, nowLocal, uid } from '@/lib/money';
 import type { Cur, Pay } from '@/lib/money';
 import { num } from '@/lib/view';
 import { FormModal } from './modal-shell';
@@ -73,7 +73,7 @@ export function PayModal({ init, withPerson, onClose }: { init?: Pay; withPerson
       </div>
       <div className="grid grid-cols-[minmax(0,1fr)_8rem] gap-4">
         <Input label="Amount" inputMode="decimal" value={amt} onChange={setAmt} autoFocus />
-        <NativeSelect label="Currency" value={cur} onChange={(e) => setCur(e.target.value as Cur)} options={['BDT', 'USD', 'IDR', 'SGD'].map((c) => ({ label: c, value: c }))} />
+        <NativeSelect label="Currency" value={cur} onChange={(e) => setCur(e.target.value as Cur)} options={[...new Set<Cur>(['BDT', 'USD', ...bookCurs(S), cur])].map((c) => ({ label: c, value: c }))} />
       </div>
       <Input label="Date" type="datetime-local" value={date} onChange={setDate} />
       <Input label="Note" hint="Optional" placeholder="bKash" value={note} onChange={setNote} maxLength={200} />

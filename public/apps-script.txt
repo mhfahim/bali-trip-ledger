@@ -1,4 +1,4 @@
-// Trip Ledger: card email sync. Runs in YOUR Google account only.
+// Kori: card email sync. Runs in YOUR Google account only.
 // It searches just the three bank senders below and sends those emails to
 // your ledger app. It never reads, changes or sends anything else.
 

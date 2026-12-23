@@ -1,5 +1,6 @@
 import type { Entry, InboxItem, Shown, State } from './money';
-import { calc, conv, dayLabel, fmt, nowLocal, otherCur, settleUp, timeLabel, uid, USD_SGD_DEFAULT } from './money';
+import { calc, conv, dayLabel, fmt, nowLocal, otherCur, settleUp, timeLabel, uid, bookCurs } from './money';
+import { perUsd } from '../../lib/currency.js';
 import { splitFrom } from '@/ui/chips';
 
 export const pnameOf = (S: State, id: string) => S.meta.people.find((p) => p.id === id)?.name ?? 'Removed person';
@@ -39,7 +40,7 @@ export function draftFrom(it: InboxItem, q: Quick, usd?: number, all: string[] =
 
 export function summary(S: State, D: Shown, me: string) {
   const o = otherCur(D); const c = calc(S, D); const c2 = calc(S, o); const pn = (id: string) => pnameOf(S, id);
-  const lines = [(S.meta.trip.name || 'Trip') + ' balances, ' + new Date().toLocaleDateString('en-GB', { day: 'numeric', month: 'short' })];
+  const lines = [(S.meta.trip.name || 'Kori') + ' balances, ' + new Date().toLocaleDateString('en-GB', { day: 'numeric', month: 'short' })];
   const plan = settleUp(c.bal);
   lines.push('', plan.length ? 'Settle up:' : 'Everyone is even.');
   for (const t of plan) {
@@ -50,8 +51,8 @@ export function summary(S: State, D: Shown, me: string) {
     const b = c.bal[p.id] || 0;
     lines.push(`- ${p.name}${p.id === me ? ' (me)' : ''}: paid ${fmt(c.paid[p.id] || 0, D)}, share ${fmt(c.spent[p.id] || 0, D)}, ${Math.abs(b) < 0.005 ? 'settled' : b > 0 ? 'gets back ' + fmt(b, D) : 'owes ' + fmt(-b, D)}`);
   }
-  lines.push('', `Trip spend ${fmt(c.total, D)}, ${S.entries.length} expenses`);
-  if (c.est) lines.push(`(Some amounts converted at 1 USD = ${S.meta.rates.usdBdt} BDT, ${S.meta.rates.usdIdr} IDR, ${S.meta.rates.usdSgd || USD_SGD_DEFAULT} SGD)`);
+  lines.push('', `Total spent ${fmt(c.total, D)}, ${S.entries.length} expenses`);
+  if (c.est) lines.push(`(Some amounts converted at 1 USD = ${bookCurs(S).filter((x) => x !== 'USD').map((x) => `${perUsd(S.meta.rates, x)} ${x}`).join(', ')})`);
   return lines.join('\n');
 }
 

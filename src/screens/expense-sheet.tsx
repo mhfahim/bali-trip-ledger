@@ -2,7 +2,8 @@ import { CreditCard02, Edit03, InfoCircle, Trash01, User01 } from '@untitledui/i
 import { useApp } from '@/app-context';
 import { Avatar } from '@/components/base/avatar/avatar';
 import { Button } from '@/components/base/buttons/button';
-import { CARD_LABEL, dayLabel, exact, fmt, initials, otherCur, parts, shares, timeLabel, val } from '@/lib/money';
+import { CARD_LABEL, dayLabel, exact, fmt, catOf, initials, isSolo, otherCur, parts, shares, timeLabel, val } from '@/lib/money';
+import { CAT } from '@/ui/cat';
 import { ConfirmButton } from '@/ui/confirm-button';
 import { CARD, Field } from '@/ui/card';
 import { CARD_TINT, SoftTag } from '@/ui/soft-tag';
@@ -20,6 +21,7 @@ export function ExpenseSheet({ id, onClose }: { id: string; onClose: () => void 
   const ps = parts(S, e.split);
   const sh = shares(S, e, v[D]); const sh2 = shares(S, e, v[o]);
   const who = (u?: string) => (u === me.username ? 'you' : S.members?.find((m) => m.username === u)?.name || u);
+  const solo = isSolo(S);
   const everyone = ps.length === S.meta.people.length && ps.length > 1;
   const edit = () => { onClose(); openEntry(structuredClone(e)); };
   const del = async () => { onClose(); await op([{ t: 'entry.del', id: e.id }], 'Expense deleted', () => op([{ t: 'entry.put', e }], 'Restored')); };
@@ -41,6 +43,7 @@ export function ExpenseSheet({ id, onClose }: { id: string; onClose: () => void 
             <div className="flex flex-wrap gap-1.5">
               <SoftTag color={CARD_TINT[e.card]}>{CARD_LABEL[e.card]}</SoftTag>
               {v.xBDT ? <SoftTag dot color="green">Exact BDT</SoftTag> : <SoftTag dot color="orange">Estimated BDT</SoftTag>}
+              <SoftTag color="gray">{CAT[catOf(e)].label}</SoftTag>
               {e.src && <SoftTag color="gray">From bank alert</SoftTag>}
             </div>
           </div>
@@ -66,13 +69,13 @@ export function ExpenseSheet({ id, onClose }: { id: string; onClose: () => void 
         <div className="flex items-start gap-3 rounded-xl border border-secondary bg-secondary px-4 py-3">
           <InfoCircle className="mt-0.5 size-4 shrink-0 text-fg-quaternary" aria-hidden />
           <p className="flex-1 text-sm text-secondary">
-            This BDT figure uses the trip rate. {e.card === 'ebl' ? 'Add the USD charged (with the EBL bill rate) or the BDT charged' : 'Add the BDT charged'} to make it exact.
+            This BDT figure uses the rate in Settings. {e.card === 'ebl' ? 'Add the USD charged (with the EBL bill rate) or the BDT charged' : 'Add the BDT charged'} to make it exact.
           </p>
           <Button size="xs" color="secondary" onClick={edit}>Add</Button>
         </div>
       )}
 
-      <section className={cx(CARD, 'overflow-hidden')} aria-label="Split">
+      {!solo && <section className={cx(CARD, 'overflow-hidden')} aria-label="Split">
         <div className="flex items-baseline justify-between gap-3 border-b border-secondary px-4 py-3">
           <p className="text-sm font-semibold text-primary">Split between</p>
           <p className="text-xs text-tertiary">{everyone ? 'Everyone' : `${ps.length} ${ps.length === 1 ? 'person' : 'people'}`} · {e.custom ? 'exact amounts' : 'equal shares'}</p>
@@ -99,7 +102,7 @@ export function ExpenseSheet({ id, onClose }: { id: string; onClose: () => void 
             You owe {youName(e.payer)} <b className="font-semibold text-primary tabular-nums">{fmt(sh[P] || 0, D)}</b> for this.
           </p>
         )}
-      </section>
+      </section>}
 
       {e.note && (
         <div>

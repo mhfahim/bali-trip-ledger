@@ -16,6 +16,11 @@ export interface AppCtx {
   pname: (id: string) => string;
   youName: (id: string) => string;
   isOwner: boolean;
+  /** The open book, changing it, and starting or deleting one. */
+  book: string;
+  openBook: (id: string) => void;
+  newBook: () => void;
+  deleteBook: () => Promise<boolean>;
   openEntry: (e?: Partial<Entry>, fromMail?: boolean) => void;
   openPay: (p?: Pay, withPerson?: string) => void;
   showPerson: (id: string) => void;

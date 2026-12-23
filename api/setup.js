@@ -39,7 +39,7 @@ export default route({
     if (!(await r.set('setup_lock', '1', { nx: true }))) fail(409, 'Setup already in progress');
     const user = { username, name, role: 'owner', pid: 'me', ver: 1, hash: await hashPassword(b.password), created: Date.now() };
     await r.hset('users', { [username]: JSON.stringify(user) });
-    const meta = defaultMeta(name);
+    const meta = b.seed ? defaultMeta(name) : { ...defaultMeta(name), trip: { name: 'Daily', from: '', to: '' }, kind: 'daily', cur: 'BDT', curs: ['BDT', 'USD'] };
     if (b.seed) {
       const s = seed(name);
       meta.people = s.people;

@@ -5,9 +5,10 @@ import { EmptyState } from '@/components/application/empty-state/empty-state';
 import { ButtonGroup, ButtonGroupItem } from '@/components/base/button-group/button-group';
 import { Button } from '@/components/base/buttons/button';
 import { Input } from '@/components/base/input/input';
-import { eblUsdFromBalance, exact, fmt, matchFor, val } from '@/lib/money';
+import { eblUsdFromBalance, exact, fmt, isSolo, matchFor, val } from '@/lib/money';
 import type { InboxItem } from '@/lib/money';
 import { bankName, convLine, draftFrom, type Quick, when } from '@/lib/view';
+import { NativeSelect } from '@/components/base/select/select-native';
 import { PeopleChips } from '@/ui/chips';
 import { ConfirmButton } from '@/ui/confirm-button';
 import { CARD } from '@/ui/card';
@@ -20,7 +21,7 @@ type Filter = 'new' | 'added' | 'ignored';
 const QUICK = new Map<string, Quick>();
 
 export function Notifications() {
-  const { S, isOwner, op } = useApp();
+  const { S, isOwner, op, book, openBook } = useApp();
   const [f, setF] = useState<Filter>('new');
   const [, bump] = useState(0);
   const canNotify = typeof window !== 'undefined' && 'Notification' in window && Notification.permission === 'default';
@@ -41,7 +42,7 @@ export function Notifications() {
         <span className="text-sm text-tertiary">
           {last
             ? 'Gmail checked ' + new Date(last.at).toLocaleString('en-GB', { day: 'numeric', month: 'short', hour: 'numeric', minute: '2-digit' })
-            : isOwner ? 'Gmail not connected yet: Trip setup, Connect Gmail' : 'Gmail not connected yet'}
+            : isOwner ? 'Gmail not connected yet: Settings, Connect Gmail' : 'Gmail not connected yet'}
         </span>
         {f === 'ignored' && list.length > 0 && (
           <ConfirmButton size="sm" color="tertiary-destructive" iconLeading={Trash01} className="sm:ml-auto" onConfirm={() => op([{ t: 'inbox.del', ids: list.map((i) => i.id) }], `Deleted ${list.length} for good`)}>
@@ -54,6 +55,13 @@ export function Notifications() {
           </Button>
         )}
       </div>
+
+      {f === 'new' && list.length > 0 && S.books.length > 1 && (
+        <div className={cx(CARD, 'flex flex-wrap items-center gap-x-4 gap-y-2 px-4 py-3 md:px-5')}>
+          <p className="min-w-0 flex-1 basis-52 text-sm text-secondary">Accepted charges are saved in this book. Change it for the next ones.</p>
+          <NativeSelect aria-label="Save accepted charges in" size="sm" className="w-full sm:w-56" value={book} onChange={(e) => openBook(e.target.value)} options={S.books.map((b) => ({ label: b.name, value: b.id }))} />
+        </div>
+      )}
 
       {!list.length ? (
         <EmptyState size="sm" className="py-12">
@@ -83,8 +91,10 @@ export function Notifications() {
 function ReviewCard({ it, onChange }: { it: InboxItem; onChange: () => void }) {
   const { S, D, op, openEntry, youName, pname } = useApp();
   const [busy, setBusy] = useState(false);
-  const q = QUICK.get(it.id) ?? { what: it.merchant, off: [] };
-  const set = (n: Quick) => { QUICK.set(it.id, n); onChange(); };
+  // Who is left out belongs to the book: the people differ from one to the next.
+  const qk = `${S.book}:${it.id}`;
+  const q = QUICK.get(qk) ?? { what: it.merchant, off: [] };
+  const set = (n: Quick) => { QUICK.set(qk, n); onChange(); };
   const m = matchFor(S, it);
   const fromBal = eblUsdFromBalance(S).get(it.id);
   const usd = fromBal?.usd;
@@ -96,9 +106,9 @@ function ReviewCard({ it, onChange }: { it: InboxItem; onChange: () => void }) {
   const accept = async () => {
     if (!inSplit.length) return;
     const e = draftFrom(it, q, usd, S.meta.people.map((p) => p.id), S.meta.rates.eblBdt); setBusy(true);
-    const ok = await op([{ t: 'entry.put', e }], `Saved “${e.what}”`, () => op([{ t: 'entry.del', id: e.id }], 'Moved back to review'));
+    const ok = await op([{ t: 'entry.put', e }], `Saved “${e.what}”${S.books.length > 1 ? ` in ${S.meta.trip.name}` : ''}`, () => op([{ t: 'entry.del', id: e.id }], 'Moved back to review'));
     setBusy(false);
-    if (ok) QUICK.delete(it.id);
+    if (ok) QUICK.delete(qk);
   };
 
   return (
@@ -135,7 +145,7 @@ function ReviewCard({ it, onChange }: { it: InboxItem; onChange: () => void }) {
         onKeyDown={(e) => { if (e.key === 'Enter') { e.preventDefault(); accept(); } }}
       />
 
-      <div className="flex flex-col gap-2">
+      {!isSolo(S) && <div className="flex flex-col gap-2">
         <p className="text-sm font-medium text-secondary">Who shares it</p>
         <PeopleChips
           label="Who shares it"
@@ -148,7 +158,7 @@ function ReviewCard({ it, onChange }: { it: InboxItem; onChange: () => void }) {
             ? <>{q.off.length ? 'Everyone except ' + q.off.map(pname).join(', ') : 'Everyone'}, {exact(cv, D) ? '' : '≈ '}{fmt(cv[D] / inSplit.length, D)} each. Paid by {youName('me')}.</>
             : <span className="text-error-primary">Pick at least one person</span>}
         </p>
-      </div>
+      </div>}
 
       {m && (
         <div className="flex flex-col items-start gap-2 rounded-lg bg-utility-yellow-50 px-3 py-2.5 text-sm text-utility-yellow-700">
@@ -171,7 +181,9 @@ function ReviewCard({ it, onChange }: { it: InboxItem; onChange: () => void }) {
 }
 
 function DoneRow({ it }: { it: InboxItem }) {
-  const { S, D, op, viewEntry } = useApp();
+  const { S, D, op, viewEntry, openBook, book } = useApp();
+  // Accepted into another book: say which, and offer to open it.
+  const other = it.status === 'added' && (it.bid || 'main') !== book ? S.books.find((b) => b.id === (it.bid || 'main')) : undefined;
   const linked = it.eid ? S.entries.find((e) => e.id === it.eid) : undefined;
   const dup = it.dupOf ? S.inbox.find((o) => o.id === it.dupOf) : undefined;
   return (
@@ -183,6 +195,7 @@ function DoneRow({ it }: { it: InboxItem }) {
         </p>
         <p className="text-sm text-tertiary">{bankName(it)}, {when(it)}</p>
         {linked && <p className="text-sm text-tertiary">Saved as “{linked.what}”</p>}
+        {other && <p className="text-sm text-tertiary">Saved in {other.name}</p>}
         {dup && <p className="text-sm text-tertiary">Dismissed by itself: same charge as the other EBL email</p>}
       </div>
       <div className="shrink-0 text-right tabular-nums">
@@ -196,6 +209,8 @@ function DoneRow({ it }: { it: InboxItem }) {
         </span>
       ) : linked ? (
         <span className="flex w-full justify-end"><Button size="sm" color="secondary" onClick={() => viewEntry(linked.id)}>Open expense</Button></span>
+      ) : other ? (
+        <span className="flex w-full justify-end"><Button size="sm" color="secondary" onClick={() => openBook(other.id)}>Open {other.name}</Button></span>
       ) : null}
     </li>
   );

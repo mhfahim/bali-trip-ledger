@@ -1,9 +1,9 @@
 {
-  "name": "bali-trip-ledger",
+  "name": "kori",
   "version": "1.0.0",
   "private": true,
   "type": "module",
-  "description": "Trip expense splitter with card email import, multi-login and BDT/USD totals.",
+  "description": "Daily spending, trips and shared costs, with card email import, multi-login and BDT/USD totals.",
   "scripts": {
     "build": "vite build",
     "typecheck": "tsc -p tsconfig.json",

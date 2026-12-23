@@ -16,7 +16,7 @@ export function StatementButton({ other, size = 'md', full }: { other: string; s
   const [asking, setAsking] = useState(false);
   const [file, setFile] = useState<File | null>(null);
   const [busy, setBusy] = useState(false);
-  const trip = S.meta.trip.name || 'Trip';
+  const trip = S.meta.trip.name || 'Kori';
   // Any change to what this statement says means the PDF must be made again.
   const key = useMemo(() => JSON.stringify([statement(S, P, other), S.meta.payTo, trip]), [S, P, other, trip]);
   useEffect(() => { setFile(null); }, [key]);
@@ -82,7 +82,7 @@ function PayToModal({ onClose, onSaved, save }: { onClose: () => void; onSaved: 
     if (ok) onSaved(d);
   };
   return (
-    <FormModal title="Where should they pay you?" description="Your bank details go on every statement. You only do this once; change them later in Trip setup." icon={Bank} onClose={onClose} onSubmit={submit}
+    <FormModal title="Where should they pay you?" description="Your bank details go on every statement. You only do this once; change them later in Settings." icon={Bank} onClose={onClose} onSubmit={submit}
       footer={<><span className="flex-1" /><Button color="secondary" size="md" onClick={onClose}>Cancel</Button><Button type="submit" size="md" isLoading={busy} isDisabled={!filled}>Save and make PDF</Button></>}>
       <TextArea label="Bank details" aria-label="Bank details" rows={7} value={v} onChange={setV} textAreaClassName="font-mono text-sm" hint="Type after each colon. Lines left empty are skipped." />
     </FormModal>

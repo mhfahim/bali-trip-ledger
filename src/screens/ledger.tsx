@@ -7,8 +7,11 @@ import { Avatar } from '@/components/base/avatar/avatar';
 import { Button } from '@/components/base/buttons/button';
 import { Input } from '@/components/base/input/input';
 import { NativeSelect } from '@/components/base/select/select-native';
-import { CARD_LABEL, conv, dayLabel, eblUsdFromBalance, exact, fmt, initials, otherCur, parts, shares, timeLabel, val } from '@/lib/money';
-import type { Entry, Pay } from '@/lib/money';
+import { CARD_LABEL, catOf, conv, isSolo, dayLabel, eblUsdFromBalance, exact, fmt, initials, otherCur, parts, shares, timeLabel, val } from '@/lib/money';
+import type { Cat, Entry, Pay } from '@/lib/money';
+import { CATS } from '../../lib/cats.js';
+import { CAT, CatIcon } from '@/ui/cat';
+import { monthLabel } from './overview';
 import { num } from '@/lib/view';
 import { CARD_TINT, SoftTag } from '@/ui/soft-tag';
 import { CARD } from '@/ui/card';
@@ -20,15 +23,22 @@ type Item = { k: 'e'; d: string; e: Entry } | { k: 'p'; d: string; p: Pay };
 // Desktop columns: time, what, paid by, split, card, amount, BDT charged.
 const COLS = 'md:grid md:grid-cols-[4.5rem_minmax(0,2.4fr)_minmax(0,1fr)_minmax(0,1.3fr)_5.5rem_7.5rem_9rem] md:items-center md:gap-x-3';
 
-export function Ledger({ pf: pfIn, setPf }: { pf: string; setPf: (v: string) => void }) {
+// On your own there is no payer or split to show, so the category takes their place.
+const SOLO_COLS = 'md:grid md:grid-cols-[4.5rem_minmax(0,2.4fr)_minmax(0,1.3fr)_5.5rem_7.5rem_9rem] md:items-center md:gap-x-3';
+
+export function Ledger({ pf: pfIn, setPf, cf, setCf, month }: { pf: string; setPf: (v: string) => void; cf: Cat | ''; setCf: (c: Cat | '') => void; month: string }) {
   const { S, D, pname, youName, openEntry, op, isOwner } = useApp();
   const [q, setQ] = useState('');
+  const solo = isSolo(S);
   const pf = S.meta.people.some((p) => p.id === pfIn) ? pfIn : '';
 
   const needle = q.trim().toLowerCase();
   const all: Item[] = [...S.entries.map((e) => ({ k: 'e' as const, d: e.date, e })), ...S.pays.map((p) => ({ k: 'p' as const, d: p.date, p }))]
     .sort((a, b) => (a.d < b.d ? 1 : -1));
   const list = all.filter((it) => {
+    // A daily book shows the month picked above. A search looks through every month.
+    if (month && !needle && !it.d.startsWith(month)) return false;
+    if (cf && (it.k !== 'e' || catOf(it.e) !== cf)) return false;
     if (it.k === 'e') {
       if (pf && !parts(S, it.e.split).includes(pf) && it.e.payer !== pf) return false;
       return !needle || `${it.e.what} ${it.e.note} ${pname(it.e.payer)}`.toLowerCase().includes(needle);
@@ -62,15 +72,21 @@ export function Ledger({ pf: pfIn, setPf }: { pf: string; setPf: (v: string) => 
   return (
     <div className="flex flex-col gap-5" id="ledger-top">
       <div className="flex flex-col gap-3 sm:flex-row sm:items-center">
-        <Input className="sm:max-w-sm" size="sm" icon={SearchLg} placeholder="Search expenses or people" aria-label="Search expenses" value={q} onChange={setQ} type="search" />
-        <NativeSelect
+        <Input className="sm:max-w-sm" size="sm" icon={SearchLg} placeholder={solo ? 'Search expenses' : 'Search expenses or people'} aria-label="Search expenses" value={q} onChange={setQ} type="search" />
+        {(solo || cf || month) && (
+          <NativeSelect
+            aria-label="Show one category" size="sm" className="sm:w-48" value={cf} onChange={(e) => setCf(e.target.value as Cat | '')}
+            options={[{ label: 'All categories', value: '' }, ...CATS.map((c) => ({ label: CAT[c].label, value: c }))]}
+          />
+        )}
+        {!solo && <NativeSelect
           aria-label="Show one person"
           size="sm"
           className="sm:w-52"
           value={pf}
           onChange={(e) => setPf(e.target.value)}
           options={[{ label: 'Everyone', value: '' }, ...S.meta.people.map((p) => ({ label: `Only ${youName(p.id)}`, value: p.id }))]}
-        />
+        />}
         <span className="flex flex-wrap items-center gap-3 sm:ml-auto">
           {isOwner && fillable.length > 0 && (
             <Button size="sm" color="secondary" onClick={fill}>Fill exact USD from EBL alerts ({fillable.length})</Button>
@@ -89,8 +105,8 @@ export function Ledger({ pf: pfIn, setPf }: { pf: string; setPf: (v: string) => 
             <EmptyState.FeaturedIcon icon={S.entries.length ? SearchLg : Receipt} color="gray" theme="modern" />
           </EmptyState.Header>
           <EmptyState.Content>
-            <EmptyState.Title>{S.entries.length ? 'Nothing matches' : 'No expenses yet'}</EmptyState.Title>
-            <EmptyState.Description>{S.entries.length ? 'Try another word or show everyone.' : 'Add what you paid. Friends add what they paid from their own login.'}</EmptyState.Description>
+            <EmptyState.Title>{!S.entries.length ? 'No expenses yet' : month && !needle && !cf && !pf ? `Nothing in ${monthLabel(month)} yet` : 'Nothing matches'}</EmptyState.Title>
+            <EmptyState.Description>{!S.entries.length ? (solo ? 'Add the first one, or accept a card alert.' : 'Add what you paid. Friends add what they paid from their own login.') : month && !needle && !cf && !pf ? 'Add an expense, or look at another month above.' : 'Try another word or clear the filters.'}</EmptyState.Description>
           </EmptyState.Content>
           {!S.entries.length && (
             <EmptyState.Footer><Button size="md" iconLeading={Plus} onClick={() => openEntry()}>Add expense</Button></EmptyState.Footer>
@@ -99,8 +115,8 @@ export function Ledger({ pf: pfIn, setPf }: { pf: string; setPf: (v: string) => 
       ) : (
         <>
         <div className={cx(CARD, 'overflow-hidden max-md:hidden')}>
-          <div className={cx('hidden border-b border-secondary px-4 py-2.5 text-xs font-medium text-tertiary', COLS)} aria-hidden>
-            <span>Time</span><span>What for</span><span>Paid by</span><span>Split between</span><span>Card</span>
+          <div className={cx('hidden border-b border-secondary px-4 py-2.5 text-xs font-medium text-tertiary', solo ? SOLO_COLS : COLS)} aria-hidden>
+            <span>Time</span><span>What for</span>{solo ? <span>Category</span> : <><span>Paid by</span><span>Split between</span></>}<span>Paid with</span>
             <span className="text-right">{pf ? `${youName(pf)}'s share` : `Amount (${D})`}</span><span className="text-right">BDT charged</span>
           </div>
           {days.map((g) => (
@@ -160,6 +176,7 @@ function Payer({ id }: { id: string }) {
 
 function EntryRow({ e, pf }: { e: Entry; pf: string }) {
   const { S, D, me, viewEntry, youName } = useApp();
+  const solo = isSolo(S);
   const v = val(S, e); const amt = v[D]; const o = otherCur(D);
   const shown = pf ? shares(S, e, amt)[pf] || 0 : amt;
   const sub = pf ? `of ${fmt(amt, D)}` : e.cur !== D ? fmt(e.amt, e.cur) : fmt(v[o], o);
@@ -169,7 +186,7 @@ function EntryRow({ e, pf }: { e: Entry; pf: string }) {
   const note = [e.custom ? 'exact amounts' : '', e.note, adder ? `added by ${adder}` : ''].filter(Boolean).join(' · ');
 
   return (
-    <li data-testid={`e-${e.id}`} onClick={open} className={cx('cursor-pointer px-4 py-3 transition duration-100 hover:bg-primary_hover', COLS)}>
+    <li data-testid={`e-${e.id}`} onClick={open} className={cx('cursor-pointer px-4 py-3 transition duration-100 hover:bg-primary_hover', solo ? SOLO_COLS : COLS)}>
       <span className="hidden text-sm text-tertiary tabular-nums md:block">{timeLabel(e.date)}</span>
       <span className="flex min-w-0 items-start justify-between gap-3 md:block">
         <span className="min-w-0">
@@ -187,8 +204,14 @@ function EntryRow({ e, pf }: { e: Entry; pf: string }) {
           <span className="block text-xs text-tertiary tabular-nums">{sub}</span>
         </span>
       </span>
-      <span className="hidden md:block"><Payer id={e.payer} /></span>
-      <span className="hidden md:block"><People ids={ps} /></span>
+      {solo ? (
+        <span className="hidden min-w-0 items-center gap-2 text-sm text-secondary md:flex"><CatIcon cat={catOf(e)} className="size-4 shrink-0 text-fg-quaternary" /><span className="truncate">{CAT[catOf(e)].label}</span></span>
+      ) : (
+        <>
+          <span className="hidden md:block"><Payer id={e.payer} /></span>
+          <span className="hidden md:block"><People ids={ps} /></span>
+        </>
+      )}
       <span className="hidden md:block"><SoftTag color={CARD_TINT[e.card]}>{CARD_LABEL[e.card]}</SoftTag></span>
       <span className="hidden text-right md:block">
         <span className="block text-sm font-semibold text-primary tabular-nums">{exact(v, D) ? '' : '≈ '}{fmt(shown, D)}</span>
@@ -301,6 +324,24 @@ function EntryCard({ e, pf }: { e: Entry; pf: string }) {
   const ps = parts(S, e.split);
   const everyone = ps.length === S.meta.people.length && ps.length > 1;
   const Icon = e.card === 'cash' ? BankNote01 : CreditCard02;
+  if (isSolo(S)) {
+    const cat = catOf(e);
+    return (
+      <li data-testid={`m-${e.id}`} className={cx(CARD, 'overflow-hidden')}>
+        <button type="button" onClick={() => viewEntry(e.id)} aria-label={`${e.what}, ${fmt(amt, D)}. View details`} className="flex w-full items-center gap-3 px-4 py-3.5 text-left outline-focus-ring transition duration-100 active:bg-primary_hover focus-visible:outline-2 focus-visible:-outline-offset-2">
+          <span aria-hidden className="flex size-10 shrink-0 items-center justify-center rounded-lg bg-utility-brand-50 text-utility-brand-600 ring-1 ring-utility-brand-200 ring-inset"><CatIcon cat={cat} className="size-5" /></span>
+          <span className="min-w-0 flex-1">
+            <span className="block truncate text-md font-medium text-primary">{e.what}</span>
+            <span className="block truncate text-sm text-tertiary">{timeLabel(e.date)} · {CARD_LABEL[e.card]}{e.note ? ` · ${e.note}` : ''}</span>
+          </span>
+          <span className="shrink-0 text-right tabular-nums">
+            <span className="block text-md font-semibold text-primary">{exact(v, D) ? '' : '≈ '}{fmt(amt, D)}</span>
+            <span className="block text-xs text-tertiary">{e.cur !== D ? fmt(e.amt, e.cur) : fmt(v[o], o)}</span>
+          </span>
+        </button>
+      </li>
+    );
+  }
   return (
     <li data-testid={`m-${e.id}`} className={cx(CARD, 'overflow-hidden')}>
       <button type="button" onClick={() => viewEntry(e.id)} aria-label={`${e.what}, ${fmt(shown, D)}. View details`} className="flex w-full flex-col text-left outline-focus-ring transition duration-100 active:bg-primary_hover focus-visible:outline-2 focus-visible:-outline-offset-2">

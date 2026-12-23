@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react';
 import type { FormEvent, ReactNode } from 'react';
-import { Copy01, File06, Key01, Link01, Lock01, Mail01, LogOut01, Plane, Share04, SunSetting01, Trash01, UserPlus01, Users01 } from '@untitledui/icons';
+import { Copy01, File06, Key01, Link01, Lock01, Mail01, LogOut01, Phone01, Share04, SunSetting01, Trash01, UserPlus01, Users01, XClose } from '@untitledui/icons';
 import type { FC } from 'react';
 import { toast } from 'sonner';
 import { useApp } from '@/app-context';
@@ -13,8 +13,13 @@ import { NativeSelect } from '@/components/base/select/select-native';
 import { Avatar } from '@/components/base/avatar/avatar';
 import { FeaturedIcon } from '@/components/foundations/featured-icon/featured-icon';
 import { api } from '@/lib/api';
-import { conv, fmt, initials, uid, USD_SGD_DEFAULT } from '@/lib/money';
-import type { Person, User } from '@/lib/money';
+import { bookCurs, conv, fmt, initials, isSolo, uid } from '@/lib/money';
+import type { Cur, Person, User } from '@/lib/money';
+import { CURS, perUsd } from '../../lib/currency.js';
+import { promptInstall, useInstall } from '@/lib/install';
+import { KIND } from '@/ui/book-switcher';
+import { InstallSteps } from '@/ui/install';
+import { curOptions } from './book-modal';
 import { num } from '@/lib/view';
 import { ConfirmButton } from '@/ui/confirm-button';
 import { SoftTag } from '@/ui/soft-tag';
@@ -26,7 +31,7 @@ import { useTheme, type ThemePref } from '@/lib/theme';
 function Card({ icon, title, desc, children, footer, onSubmit, id }: { icon: FC<{ className?: string }>; title: string; desc?: ReactNode; children?: ReactNode; footer?: ReactNode; onSubmit?: (e: FormEvent) => void; id?: string }) {
   const body = (
     <>
-      <div className="flex items-start gap-4 px-4 pt-5 md:px-6">
+      <div className={cx('flex items-start gap-4 px-4 pt-5 md:px-6', !children && 'pb-5')}>
         <FeaturedIcon icon={icon} color="gray" theme="modern" size="md" />
         <div className="min-w-0 flex-1">
           <h3 className="text-md font-semibold text-primary">{title}</h3>
@@ -42,51 +47,93 @@ function Card({ icon, title, desc, children, footer, onSubmit, id }: { icon: FC<
 }
 
 export function Setup() {
-  const { isOwner } = useApp();
+  const { S, isOwner, book } = useApp();
+  const group = 'grid gap-6 lg:grid-cols-2';
+  const h = 'text-lg font-semibold text-primary';
   return (
-    <div className="grid gap-6 lg:grid-cols-2">
-      <TripCard />
-      <PeopleCard />
-      <StatementsCard />
-      {isOwner && <InviteCard />}
-      {isOwner && <GmailCard />}
-      {isOwner && <LoginsCard />}
-      <PasswordCard />
-      <AppearanceCard />
+    <div className="flex flex-col gap-10">
+      <section className="flex flex-col gap-4" aria-label="This book">
+        <h2 className={h}>{S.meta.trip.name || 'This book'}</h2>
+        <div className={group}>
+          <BookCard />
+          <PeopleCard />
+          {!isSolo(S) && <StatementsCard />}
+          {isOwner && <InviteCard />}
+          {isOwner && book !== 'main' && <DeleteCard />}
+        </div>
+      </section>
+      <section className="flex flex-col gap-4" aria-label="Kori">
+        <h2 className={h}>Kori</h2>
+        <div className={group}>
+          <InstallCard />
+          {isOwner && <GmailCard />}
+          {isOwner && <LoginsCard />}
+          <PasswordCard />
+          <AppearanceCard />
+        </div>
+      </section>
     </div>
   );
 }
 
-function TripCard() {
+function InstallCard() {
+  const way = useInstall();
+  return (
+    <Card icon={Phone01} title="Kori on your phone" desc="Its own icon, full screen, and it opens without a connection."
+      footer={way === 'prompt' ? <Button size="sm" onClick={promptInstall}>Install</Button> : undefined}>
+      <InstallSteps />
+    </Card>
+  );
+}
+
+function DeleteCard() {
+  const { S, deleteBook } = useApp();
+  const n = S.entries.length;
+  return (
+    <Card icon={Trash01} title="Delete this book" desc={`Removes ${S.meta.trip.name} and ${n === 1 ? 'its 1 expense' : `its ${n} expenses`} for everyone in it. This can't be undone. Card alerts saved here go back to review.`}
+      footer={<ConfirmButton size="sm" color="secondary-destructive" iconLeading={Trash01} armedLabel="Tap again to delete" onConfirm={deleteBook}>Delete book</ConfirmButton>} />
+  );
+}
+
+function BookCard() {
   const { S, op, isOwner } = useApp();
   const t = S.meta.trip; const r = S.meta.rates;
   const [name, setName] = useState(t.name || '');
   const [from, setFrom] = useState(t.from || '');
   const [to, setTo] = useState(t.to || '');
-  const [usdBdt, setUsdBdt] = useState(String(r.usdBdt));
-  const [usdIdr, setUsdIdr] = useState(String(r.usdIdr));
-  const [usdSgd, setUsdSgd] = useState(String(r.usdSgd || USD_SGD_DEFAULT));
+  const [curs, setCurs] = useState<Cur[]>(() => bookCurs(S).filter((c) => c !== 'USD'));
+  const [rate, setRate] = useState<Partial<Record<Cur, string>>>(() => Object.fromEntries(CURS.map((c) => [c, String(perUsd(r, c))])));
+  const kind = S.meta.kind;
   const [eblBdt, setEblBdt] = useState(r.eblBdt ? String(r.eblBdt) : '');
   const dis = !isOwner;
   const save = (e: FormEvent) => {
     e.preventDefault();
-    op([{ t: 'meta.put', m: { trip: { name, from, to }, rates: { usdBdt: num(usdBdt), usdIdr: num(usdIdr), usdSgd: num(usdSgd), eblBdt: eblBdt.trim() ? num(eblBdt) : null } } }], 'Trip saved');
+    const n = (c: Cur) => num(rate[c] || '');
+    const more = Object.fromEntries(curs.filter((c) => !['BDT', 'IDR', 'SGD'].includes(c)).map((c) => [c, n(c) || 0]));
+    op([{ t: 'meta.put', m: { trip: { name, from, to }, curs: [...curs, 'USD'], rates: { usdBdt: n('BDT'), usdIdr: n('IDR'), usdSgd: n('SGD'), more, eblBdt: eblBdt.trim() ? num(eblBdt) : null } } }], 'Saved');
   };
   return (
-    <Card icon={Plane} title="Trip and exchange rates" desc="Rates turn IDR and SGD into BDT and USD until you type the exact card charge on an expense." onSubmit={save}
-      footer={isOwner ? <Button type="submit" size="sm">Save trip</Button> : undefined}>
-      <Input label="Trip name" value={name} onChange={setName} isDisabled={dis} />
-      <div className="grid gap-4 sm:grid-cols-2">
+    <Card icon={KIND[kind].icon} title="Name and exchange rates" desc="Rates turn other currencies into BDT and USD until you type the exact card charge on an expense." onSubmit={save}
+      footer={isOwner ? <Button type="submit" size="sm">Save</Button> : undefined}>
+      <Input label="Book name" value={name} onChange={setName} isDisabled={dis} />
+      {kind !== 'daily' && <div className="grid gap-4 sm:grid-cols-2">
         <Input label="First day" type="date" value={from} onChange={setFrom} isDisabled={dis} />
         <Input label="Last day" hint="Optional" type="date" value={to} onChange={setTo} isDisabled={dis} />
-      </div>
+      </div>}
       <div className="grid gap-4 sm:grid-cols-2">
-        <Input label="1 USD in BDT" inputMode="decimal" value={usdBdt} onChange={setUsdBdt} isDisabled={dis} />
-        <Input label="1 USD in IDR" inputMode="decimal" value={usdIdr} onChange={setUsdIdr} isDisabled={dis} />
-        <Input label="1 USD in SGD" inputMode="decimal" value={usdSgd} onChange={setUsdSgd} isDisabled={dis} />
+        {curs.map((c) => (
+          <div key={c} className="flex items-end gap-1">
+            <Input label={`1 USD in ${c}`} inputMode="decimal" value={rate[c] || ''} onChange={(v) => setRate((x) => ({ ...x, [c]: v }))} isDisabled={dis} />
+            {isOwner && c !== 'BDT' && <Button size="sm" color="tertiary" iconLeading={XClose} aria-label={`Stop using ${c}`} onClick={() => setCurs((x) => x.filter((y) => y !== c))} />}
+          </div>
+        ))}
+        {isOwner && (
+          <NativeSelect label="Add a currency" value="" onChange={(e) => { const c = e.target.value as Cur; if (c) setCurs((x) => [...x, c]); }}
+            options={[{ label: 'Pick one', value: '' }, ...curOptions(CURS.filter((c) => c !== 'USD' && !curs.includes(c)))]} />
+        )}
         <Input label="EBL card bill rate: 1 USD in BDT" placeholder="125" hint="From your EBL card bill. New EBL expenses start with this rate. Saved ones keep their own, so changing it later leaves them alone." inputMode="decimal" value={eblBdt} onChange={setEblBdt} isDisabled={dis} />
       </div>
-      <p className="text-sm text-tertiary">1,000 IDR ≈ {fmt(conv(S, 1000, 'IDR', 'BDT'), 'BDT')} · 10 SGD ≈ {fmt(conv(S, 10, 'SGD', 'BDT'), 'BDT')}</p>
+      <p className="text-sm text-tertiary">A currency you add starts with a rough rate, so check it once.{curs.length > 1 && ` With the saved rates, ${curs.filter((c) => c !== 'BDT').slice(0, 3).map((c) => { const a = perUsd(r, c) > 500 ? 10000 : 100; return `${fmt(a, c)} ≈ ${fmt(conv(S, a, c, 'BDT'), 'BDT')}`; }).join(' · ')}.`}</p>
     </Card>
   );
 }
@@ -122,7 +169,7 @@ function PeopleCard() {
     setErr(''); setDraft((d) => d.filter((_, j) => j !== i));
   };
   return (
-    <Card icon={Users01} title="People on the trip" desc="New expenses split between everyone here. Someone added later is not put into earlier expenses; edit an expense to include them."
+    <Card icon={Users01} title="People" desc="Just you? Leave it as it is. With others, new expenses split between everyone here. Someone added later is not put into earlier expenses; edit an expense to include them."
       footer={isOwner ? <Button size="sm" onClick={async () => { setErr(''); await op([{ t: 'meta.put', m: { people: draft } }], 'People saved'); }}>Save people</Button> : undefined}>
       <ul className="flex flex-col gap-3">
         {draft.map((p, i) => (
@@ -145,22 +192,23 @@ function PeopleCard() {
 }
 
 function InviteCard() {
-  const { S } = useApp();
+  const { S, book } = useApp();
+  const at = `invite?book=${book}`;
   const [code, setCode] = useState<string | null | undefined>(undefined);
   const [busy, setBusy] = useState(false);
-  useEffect(() => { api('invite').then((r) => setCode(r.code)).catch(() => setCode(null)); }, []);
+  useEffect(() => { api(at).then((r) => setCode(r.code)).catch(() => setCode(null)); }, []);
   const link = code ? `${location.origin}/#join=${code}` : '';
-  const make = async () => { setBusy(true); try { setCode((await api('invite', {})).code); } catch (x) { toast.error((x as Error).message); } setBusy(false); };
-  const stop = async () => { try { setCode((await api('invite', {}, 'DELETE')).code); toast.success('Invite link stopped'); } catch (x) { toast.error((x as Error).message); } };
+  const make = async () => { setBusy(true); try { setCode((await api(at, {})).code); } catch (x) { toast.error((x as Error).message); } setBusy(false); };
+  const stop = async () => { try { setCode((await api(at, {}, 'DELETE')).code); toast.success('Invite link stopped'); } catch (x) { toast.error((x as Error).message); } };
   const share = async () => {
-    const text = `Join our ${S.meta.trip.name || 'trip'} ledger and add what you pay:`;
-    if (navigator.share) { try { await navigator.share({ title: 'Trip ledger', text, url: link }); return; } catch { /* cancelled */ } }
+    const text = `Join ${S.meta.trip.name || 'our book'} on Kori and add what you pay:`;
+    if (navigator.share) { try { await navigator.share({ title: 'Kori', text, url: link }); return; } catch { /* cancelled */ } }
     copyText(link);
   };
   const joined = new Set((S.members || []).map((m) => m.pid).filter(Boolean));
   const waiting = S.meta.people.filter((p) => !joined.has(p.id));
   return (
-    <Card icon={Link01} title="Invite friends" desc="Send this link to the group. Each friend picks their name, makes their own login, and adds what they paid. Balances update for everyone."
+    <Card icon={Link01} title="Invite friends" desc="This link opens this book only; your other books stay private. Each friend picks their name, makes a login (or uses the one they have) and adds what they paid."
       footer={code ? (
         <>
           <ConfirmButton size="sm" color="tertiary-destructive" onConfirm={stop}>Stop this link</ConfirmButton>
@@ -220,26 +268,26 @@ function GmailCard() {
 }
 
 function LoginsCard() {
-  const { S, pname } = useApp();
-  const [users, setUsers] = useState<User[] | null>(null);
+  const { S, pname, book } = useApp();
+  const [users, setUsers] = useState<(User & { member?: boolean })[] | null>(null);
   const [loadErr, setLoadErr] = useState('');
   const [u, setU] = useState(''); const [n, setN] = useState(''); const [pw, setPw] = useState(''); const [pid, setPid] = useState('');
   const [err, setErr] = useState('');
   const [busy, setBusy] = useState(false);
-  useEffect(() => { api('users').then((r) => setUsers(r.users)).catch((e) => setLoadErr(e.message)); }, []);
+  useEffect(() => { api(`users?book=${book}`).then((r) => setUsers(r.users)).catch((e) => setLoadErr(e.message)); }, []);
   const friends = S.meta.people.filter((p) => p.id !== 'me');
 
   const add = async (e: FormEvent) => {
     e.preventDefault(); setErr(''); setBusy(true);
     try {
-      setUsers((await api('users', { username: u, name: n, password: pw, pid: pid || null })).users);
+      setUsers((await api('users', { book, username: u, name: n, password: pw, pid: pid || null })).users);
       toast.success('Login added. Send them the app link, username and password.');
       setU(''); setN(''); setPw(''); setPid('');
     } catch (x) { setErr((x as Error).message); }
     setBusy(false);
   };
   const patch = async (body: object, msg?: string) => {
-    try { setUsers((await api('users', body, 'PATCH')).users); if (msg) toast.success(msg); return true; } catch (x) { toast.error((x as Error).message); return false; }
+    try { setUsers((await api('users', { book, ...body }, 'PATCH')).users); if (msg) toast.success(msg); return true; } catch (x) { toast.error((x as Error).message); return false; }
   };
   const reset = async (username: string) => {
     const next = Array.from(crypto.getRandomValues(new Uint8Array(9)), (b) => 'abcdefghjkmnpqrstuvwxyz23456789'[b % 31]).join('');
@@ -249,11 +297,11 @@ function LoginsCard() {
     }
   };
   const remove = async (username: string) => {
-    try { setUsers((await api('users', { username }, 'DELETE')).users); toast.success('Login removed'); } catch (x) { toast.error((x as Error).message); }
+    try { setUsers((await api('users', { book, username }, 'DELETE')).users); toast.success('Login removed'); } catch (x) { toast.error((x as Error).message); }
   };
 
   return (
-    <Card icon={Lock01} title="Logins" desc="Friends you add can see everything and add or edit expenses. Only you manage people, rates, logins and Gmail. Passwords are stored as bcrypt hashes." onSubmit={add}
+    <Card icon={Lock01} title="Logins" desc="Friends see only the books they are in, and can add or edit expenses there. The menu next to a name sets who they are in the book you have open. Only you manage people, rates, logins and Gmail." onSubmit={add}
       footer={<Button type="submit" size="sm" iconLeading={UserPlus01} isLoading={busy}>Add login</Button>}>
       {loadErr && <p className="text-sm text-error-primary">{loadErr}</p>}
       {!users && !loadErr && <p className="text-sm text-tertiary">Loading…</p>}
@@ -270,10 +318,10 @@ function LoginsCard() {
                 <span className="text-sm text-tertiary">{pname('me')}</span>
               ) : (
                 <>
-                  <NativeSelect aria-label="Person" size="sm" className="w-36" value={x.pid || ''} onChange={(e) => patch({ username: x.username, pid: e.target.value || null }, 'Saved')}
-                    options={[{ label: 'None', value: '' }, ...friends.map((p) => ({ label: p.name, value: p.id }))]} />
+                  <NativeSelect aria-label="Person" size="sm" className="w-36" value={!x.member ? '-' : x.pid || ''} onChange={(e) => patch({ username: x.username, pid: e.target.value === '-' ? false : e.target.value || null }, 'Saved')}
+                    options={[{ label: 'Not in this book', value: '-' }, { label: 'In it, no name', value: '' }, ...friends.map((p) => ({ label: p.name, value: p.id }))]} />
                   <Button size="sm" color="secondary" onClick={() => reset(x.username)}>New password</Button>
-                  <ConfirmButton size="sm" color="tertiary-destructive" onConfirm={() => remove(x.username)}>Remove</ConfirmButton>
+                  <ConfirmButton size="sm" color="tertiary-destructive" onConfirm={() => remove(x.username)}>Delete</ConfirmButton>
                 </>
               )}
             </li>
@@ -285,7 +333,7 @@ function LoginsCard() {
         <Input label="Username" value={u} onChange={setU} autoComplete="off" />
         <Input label="Name" value={n} onChange={setN} />
         <Input label="Password" hint="8 or more characters" type="password" value={pw} onChange={setPw} autoComplete="new-password" />
-        <NativeSelect label="This is" value={pid} onChange={(e) => setPid(e.target.value)} options={[{ label: 'Not on the trip list', value: '' }, ...friends.map((p) => ({ label: p.name, value: p.id }))]} />
+        <NativeSelect label="This is" value={pid} onChange={(e) => setPid(e.target.value)} options={[{ label: 'Not on the list', value: '' }, ...friends.map((p) => ({ label: p.name, value: p.id }))]} />
       </div>
       {err && <p role="alert" className="text-sm text-error-primary">{err}</p>}
     </Card>

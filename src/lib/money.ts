@@ -1,12 +1,16 @@
 import { eblBalanceUsd } from '../../lib/ebl.js';
-export type Cur = 'IDR' | 'SGD' | 'USD' | 'BDT';
-export const CURS: Cur[] = ['IDR', 'SGD', 'USD', 'BDT'];
-/** Rate used when a trip saved before SGD existed has none. */
-export const USD_SGD_DEFAULT = 1.29;
+import { CORE_CURS, CURRENCIES, perUsd } from '../../lib/currency.js';
+import type { Cur, Rates } from '../../lib/currency.js';
+import { guessCat } from '../../lib/cats.js';
+import type { Cat } from '../../lib/cats.js';
+export type { Cat, Cur };
 export type Shown = 'BDT' | 'USD';
 export type Card = 'ebl' | 'city' | 'cash' | 'other';
 export type SplitMode = 'all' | 'only' | 'except';
 
+/** daily: month by month. trip and other: everything at once. */
+export type Kind = 'daily' | 'trip' | 'other';
+export interface Book { id: string; name: string; kind: Kind; people: number }
 export interface Person { id: string; name: string }
 export interface Entry {
   id: string; what: string; note: string; date: string; amt: number; cur: Cur; card: Card;
@@ -14,29 +18,35 @@ export interface Entry {
   split: { mode: SplitMode; ids: string[] }; custom: Record<string, number> | null; src: string | null;
   /** EBL only: the bill rate (BDT per USD) this charge was billed at. Saved per expense so a later rate change leaves it alone. */
   rate?: number | null;
+  /** Only what someone picked. Without it the category is a guess from the text. */
+  cat?: Cat | null;
   by?: string; editedBy?: string; at?: number;
 }
 export interface Pay { id: string; from: string; to: string; amt: number; cur: Cur; date: string; note: string; by?: string }
 export interface Member { username: string; name: string; pid: string | null; role: 'owner' | 'editor' }
 export interface InboxItem {
   id: string; bank: 'ebl' | 'city'; kind: 'otp' | 'alert'; cur: Cur; amt: number; merchant: string;
-  date: string | null; avail: number | null; status: 'new' | 'added' | 'ignored'; eid: string | null; dupOf?: string | null; found?: number;
+  date: string | null; avail: number | null; status: 'new' | 'added' | 'ignored'; eid: string | null; dupOf?: string | null; found?: number; bid?: string | null;
 }
-export interface Meta { people: Person[]; rates: { usdBdt: number; usdIdr: number; usdSgd?: number; eblBdt?: number | null }; trip: { name?: string; from?: string; to?: string }; payTo?: string }
-export interface State { meta: Meta; entries: Entry[]; pays: Pay[]; inbox: InboxItem[]; importLast: { at: number; added: number } | null; members?: Member[] }
+export interface Meta { people: Person[]; rates: Rates; trip: { name?: string; from?: string; to?: string }; payTo?: string; kind: Kind; cur?: Cur; curs?: Cur[] }
+export interface State { book: string; pid: string | null; books: Book[]; meta: Meta; entries: Entry[]; pays: Pay[]; inbox: InboxItem[]; importLast: { at: number; added: number } | null; members?: Member[] }
 export interface User { username: string; name: string; role: 'owner' | 'editor'; pid: string | null; created?: number }
 
-export const emptyState: State = { meta: { people: [], rates: { usdBdt: 122, usdIdr: 16700, usdSgd: USD_SGD_DEFAULT }, trip: {} }, entries: [], pays: [], inbox: [], importLast: null };
+export const emptyState: State = { book: '', pid: null, books: [], meta: { people: [], rates: { usdBdt: 122, usdIdr: 16700 }, trip: {}, kind: 'daily' }, entries: [], pays: [], inbox: [], importLast: null };
 export const CARD_LABEL: Record<Card, string> = { ebl: 'EBL', city: 'City Amex', cash: 'Cash', other: 'Other' };
 
 export const otherCur = (d: Shown): Shown => (d === 'BDT' ? 'USD' : 'BDT');
 
 export function conv(S: State, a: number, from: Cur, to: Cur) {
   const r = S.meta.rates;
-  // How many of each currency one USD buys.
-  const per = (c: Cur) => (c === 'USD' ? 1 : c === 'BDT' ? r.usdBdt : c === 'IDR' ? r.usdIdr : r.usdSgd || USD_SGD_DEFAULT);
-  return (a / per(from)) * per(to);
+  return (a / perUsd(r, from)) * perUsd(r, to);
 }
+
+/** The currencies a book offers: the ones picked in Settings, or the original four. */
+export const bookCurs = (S: State): Cur[] => (S.meta.curs?.length ? S.meta.curs : CORE_CURS);
+export const catOf = (e: Pick<Entry, 'what' | 'cat'>): Cat => e.cat || guessCat(e.what);
+/** Nobody to split with: hide payers, shares and settling up. */
+export const isSolo = (S: State) => S.meta.people.length <= 1 && !S.pays.length;
 
 type Val = { BDT: number; USD: number; xBDT: boolean; xUSD: boolean; viaRate?: number };
 /** The EBL bill rate for an expense: its own saved rate, else the trip's current one. */
@@ -65,9 +75,9 @@ export const exact = (v: Val, d: Shown) => (d === 'BDT' ? v.xBDT : v.xUSD);
 
 export function fmt(n: number, c: Cur) {
   const a = Math.abs(n);
-  const dec = c === 'IDR' || (c === 'BDT' && a >= 100) ? 0 : 2;
+  const dec = c === 'BDT' && a >= 100 ? 0 : CURRENCIES[c]?.dec ?? 2;
   const s = a.toLocaleString(c === 'BDT' ? 'en-IN' : 'en-US', { minimumFractionDigits: c === 'BDT' ? 0 : dec, maximumFractionDigits: dec });
-  return (n < -0.004 ? '-' : '') + (c === 'BDT' ? '৳' : c === 'USD' ? '$' : c === 'SGD' ? 'S$' : 'Rp ') + s;
+  return (n < -0.004 ? '-' : '') + (CURRENCIES[c]?.sym ?? `${c} `) + s;
 }
 
 export function parts(S: State, split: Entry['split']) {

@@ -1,6 +1,6 @@
 import type { Entry, State } from './money';
 
-/** One pasted line: "2026-12-08 11:23, TRIP.COM, 28742.97" (date optional, "08 Dec 11:23 AM" works too). */
+/** One pasted line: "2026-12-08 11:23, HOTEL, 12500.00" (date optional, "08 Dec 11:23 AM" works too). */
 export interface PastedCharge { line: string; date: string | null; hint: string; bdt: number }
 
 const MON = ['jan', 'feb', 'mar', 'apr', 'may', 'jun', 'jul', 'aug', 'sep', 'oct', 'nov', 'dec'];
